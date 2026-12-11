@@ -15,7 +15,8 @@
  *   FIO_TOKEN              Fio API token JEN PRO ČTENÍ (párování plateb)
  *   FIO_LOOKBACK_DAYS      kolik dní zpět párovat platby (výchozí 60, max. 89 –
  *                          starší data Fio bez dodatečné autorizace nevydá)
- *   SLACK_THREAD_DELAY_MS  pauza před odpovědí ve vlákně (výchozí 0)
+ *   SLACK_POST_QR          "false" vypne QR platbu ve Slack vlákně po schválení
+ *                          (QR obsahuje číslo účtu žadatele – kanál má být soukromý)
  *   SEND_CONFIRMATION_EMAIL  "false" vypne potvrzovací e-maily žadatelům
  *   RENAME_ATTACHMENTS     "false" vypne přejmenování příloh
  *   RESPONSES_SHEET_NAME   název listu s odpověďmi (výchozí "Odpovědi formuláře 1")
@@ -32,10 +33,10 @@ function getConfig() {
   return {
     slackToken: p.SLACK_BOT_TOKEN || '',
     slackChannelId: p.SLACK_CHANNEL_ID || '',
-    slackThreadDelayMs: p.SLACK_THREAD_DELAY_MS ? Number(p.SLACK_THREAD_DELAY_MS) : 0,
+    slackPostQr: flag('SLACK_POST_QR', true),
     slackVerificationToken: p.SLACK_VERIFICATION_TOKEN || '',
     slackTeamId: p.SLACK_TEAM_ID || '',
-    slackApproverIds: list(p.SLACK_APPROVER_IDS),
+    slackApproverIds: normalizeSlackIds(p.SLACK_APPROVER_IDS),
     adminEmail: p.ADMIN_EMAIL || '',
     approvers: list(p.APPROVERS),
     fioToken: p.FIO_TOKEN || '',

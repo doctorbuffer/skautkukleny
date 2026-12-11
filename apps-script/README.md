@@ -6,11 +6,12 @@ Skript je vázaný na tabulku „Proplacení dokladů (Odpovědi)“. Dělá toh
   - přidělí žádosti ID `RRRR-NNNN` a variabilní symbol, nastaví stav *Podáno*,
   - zkontroluje částku, součet položek, číslo účtu (modulo 11) a přílohy,
   - přejmenuje přílohy na `ID_oddil_castkaKc_NN.ext`,
-  - pošle do Slacku zprávu s tlačítky a vlákno, obojí **bez osobních údajů**,
+  - pošle do Slacku jednu zprávu se souhrnem, doklady, varováními a tlačítky, **bez osobních údajů**,
   - pošle žadateli potvrzovací e-mail.
 - **Po kliknutí na tlačítko ve Slacku nebo ruční změně sloupce Stav:**
   - doplní, kdo a kdy žádost schválil, případně datum proplacení,
-  - napíše do Slack vlákna a pošle žadateli e-mail.
+  - napíše do Slack vlákna a pošle žadateli e-mail,
+  - po schválení nahraje do vlákna **QR platbu** (vypnout: `SLACK_POST_QR=false`).
 - **Menu *Proplácení → QR platby*:** dialog se všemi schválenými žádostmi. Každá má QR kód
   (formát QR Platba / SPAYD) s účtem, částkou, VS a zprávou. Hospodář ho naskenuje
   v mobilním bankovnictví. Dialog smí otevřít jen `APPROVERS`.
@@ -38,7 +39,8 @@ Skript je vázaný na tabulku „Proplacení dokladů (Odpovědi)“. Dělá toh
 
 1. **Vyměnit Slack token.** Starý token je v kódu původního skriptu, proto ho zneplatněte:
    v [api.slack.com/apps](https://api.slack.com/apps) zvolte aplikaci, otevřete *OAuth & Permissions*,
-   token zrušte (*Revoke*) a aplikaci přeinstalujte. Bot potřebuje jen scope `chat:write`.
+   token zrušte (*Revoke*) a aplikaci přeinstalujte. Bot potřebuje scopes `chat:write`
+   a `files:write` (ten je pro QR obrázek ve vlákně).
 2. **Nahrát kód** přes [clasp](https://github.com/google/clasp):
    ```bash
    npm install -g @google/clasp
@@ -106,7 +108,9 @@ Nastavení:
      jinak web běží se starým kódem. URL zůstane stejná.
 2. **Slack aplikace** ([api.slack.com/apps](https://api.slack.com/apps)):
    - *Interactivity & Shortcuts* → zapnout, do *Request URL* vložit URL z kroku 1.
-   - *OAuth & Permissions*: stačí scope `chat:write`. Bota pozvěte do kanálu (`/invite`).
+   - *OAuth & Permissions*: scopes `chat:write` a `files:write`. Po přidání scope aplikaci
+     přeinstalujte (*Reinstall to Workspace*) a zkontrolujte, že se token nezměnil. Pokud se
+     změnil, uložte nový do `SLACK_BOT_TOKEN`. Bota pozvěte do kanálu (`/invite`).
    - *Basic Information* → *App Credentials* → **Verification Token**: uložit do
      `SLACK_VERIFICATION_TOKEN`.
 3. **Vlastnosti skriptu:**
@@ -135,10 +139,16 @@ Nastavení:
 
 ### QR platby
 
-- **Kde se QR generuje:** přímo ve skriptu. Číslo účtu se neposílá žádné cizí službě
-  ani do Slacku.
-- **Kde ho hospodář najde:** dialog je jen v tabulce. Ve Slack vlákně se po schválení objeví
-  jen připomínka „K proplacení: Proplácení → QR platby“.
+- **Kde se QR generuje:** přímo ve skriptu. Číslo účtu se neposílá žádné cizí QR službě.
+- **Kde ho hospodář najde:**
+  - ve Slack vlákně žádosti hned po schválení (obrázek s komentářem: ID, částka, VS, příjemce),
+  - kdykoli v tabulce v menu *Proplácení → QR platby*.
+- **Pozor:** QR obsahuje číslo účtu žadatele a kdokoli v kanálu ho může naskenovat.
+  Kanál má proto být **soukromý** a jen pro schvalovatele a hospodáře. Pokud to nejde,
+  nastavte `SLACK_POST_QR=false`. Ve vlákně pak bude jen odkaz na dialog v tabulce.
+- **Kdo smí otevřít dialog v tabulce:** jen e-maily v `APPROVERS`, na velikosti písmen nezáleží.
+  Pokud vás skript neuzná, hláška ukáže, jaký e-mail vidí. Když nevidí žádný, bývá to tím,
+  že jste v prohlížeči přihlášeni k více Google účtům.
 - **Když QR chybí:** číslo účtu neprošlo kontrolou nebo chybí částka. Dialog to vypíše
   a hospodář údaje opraví v tabulce.
 

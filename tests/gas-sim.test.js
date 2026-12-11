@@ -42,9 +42,9 @@ function makeSheet() {
   return sheet;
 }
 
-function loadScript(props, fetchHandler) {
+function loadScript(props, fetchHandler, sessionEmail = '') {
   const sheet = makeSheet();
-  const calls = { slack: [], mail: [], ephemeral: [], renamed: [], dialogs: [] };
+  const calls = { slack: [], mail: [], ephemeral: [], renamed: [], dialogs: [], uploads: [] };
   let tsCounter = 100;
   const ctx = {
     console,
@@ -57,10 +57,15 @@ function loadScript(props, fetchHandler) {
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     Utilities: {
       sleep() {},
+      base64Decode: b => Array.from(Buffer.from(b, 'base64')),
+      newBlob: (bytes, type, name) => ({ getBytes: () => bytes, getName: () => name, type }),
       formatDate: (d, tz, f) => f === 'yyyy-MM-dd' ? '2026-12-11' : '11. 12. 2026'
     },
     Logger: { log() {} },
-    Session: { getActiveUser: () => ({ getEmail: () => '' }) },
+    Session: {
+      getActiveUser: () => ({ getEmail: () => '' }),
+      getEffectiveUser: () => ({ getEmail: () => sessionEmail })
+    },
     MailApp: { sendEmail: m => calls.mail.push(m) },
     DriveApp: {
       getFileById: id => ({ getName: () => 'IMG.JPG', setName: n => calls.renamed.push([id, n]) })
@@ -70,9 +75,17 @@ function loadScript(props, fetchHandler) {
     UrlFetchApp: {
       fetch(url, opts) {
         if (url.startsWith('https://slack.com/api/')) {
-          const body = JSON.parse(opts.payload);
-          calls.slack.push({ method: url.split('/').pop(), body });
-          return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ ok: true, ts: String(++tsCounter) }) };
+          const method = url.split('/').pop();
+          const body = typeof opts.payload === 'string' ? JSON.parse(opts.payload) : opts.payload;
+          calls.slack.push({ method, body });
+          const res = method === 'files.getUploadURLExternal'
+            ? { ok: true, upload_url: 'https://files.slack.com/upload/v1/abc', file_id: 'F1' }
+            : { ok: true, ts: String(++tsCounter) };
+          return { getResponseCode: () => 200, getContentText: () => JSON.stringify(res) };
+        }
+        if (url.startsWith('https://files.slack.com/upload/')) {
+          calls.uploads.push(opts.payload);
+          return { getResponseCode: () => 200, getContentText: () => 'OK' };
         }
         if (url.startsWith('https://hooks.slack.com/')) {
           calls.ephemeral.push(JSON.parse(opts.payload).text);
@@ -139,11 +152,14 @@ test('celý tok: formulář → schválení tlačítkem → spárování z Fio',
   assert.equal(r()[col(env, 'Slack ts')], '101');
   assert.deepEqual(env.calls.renamed, [['1AbCdEfGhIjKlMn', '2026-0001_vlcata_1161,58Kc_01.jpg']]);
 
-  const [main, thread] = env.calls.slack;
+  assert.equal(env.calls.slack.length, 1, 'jen jedna zpráva, žádné vlákno');
+  const main = env.calls.slack[0];
   assert.equal(main.method, 'chat.postMessage');
   assert.ok(main.body.blocks.some(b => b.type === 'actions'));
-  assert.equal(thread.body.thread_ts, '101');
-  assert.ok(!thread.body.text.includes('⚠️'), 'bez varování – součet i účet sedí');
+  const blocksText = JSON.stringify(main.body.blocks);
+  assert.match(blocksText, /Jídlo 609,48/);
+  assert.match(blocksText, /Otevřít žádost v tabulce/);
+  assert.ok(!blocksText.includes('⚠️'), 'bez varování – součet i účet sedí');
   const slackText = JSON.stringify(env.calls.slack);
   assert.ok(!slackText.includes('2000145399') && !slackText.includes('zadatel@'), 'Slack bez osobních údajů');
   assert.equal(env.calls.mail[0].to, 'zadatel@example.invalid');
@@ -151,7 +167,7 @@ test('celý tok: formulář → schválení tlačítkem → spárování z Fio',
   // Někdo bez oprávnění – nic se nezmění.
   click(env, 'schvalit', '2026-0001', 'U9');
   assert.equal(r()[col(env, 'Stav')], 'Podáno');
-  assert.match(env.calls.ephemeral.pop(), /schvalovat jen/);
+  assert.match(env.calls.ephemeral.pop(), /schvalovat jen.*tvoje Slack ID: U9/);
 
   // Schvalovatel schválí.
   env.calls.slack.length = 0;
@@ -163,6 +179,13 @@ test('celý tok: formulář → schválení tlačítkem → spárování z Fio',
   const btns = update.body.blocks.find(b => b.type === 'actions').elements.map(e => e.action_id);
   assert.deepEqual(btns, ['proplaceni_proplaceno']);
   assert.equal(env.calls.mail.at(-1).subject, 'Žádost o proplacení 2026-0001: Schváleno');
+  // QR platba ve vlákně (obrázek GIF), číslo účtu jen uvnitř QR, ne v textu.
+  const done = env.calls.slack.find(c => c.method === 'files.completeUploadExternal');
+  assert.equal(done.body.thread_ts, '101');
+  assert.equal(done.body.channel_id, 'C1');
+  assert.match(done.body.initial_comment, /QR platba.*2026-0001.*VS 20260001/);
+  assert.equal(Buffer.from(env.calls.uploads[0].getBytes()).subarray(0, 4).toString(), 'GIF8');
+  assert.ok(!JSON.stringify(env.calls.slack).includes('2000145399'));
 
   // Druhé kliknutí na Schválit (stará zpráva) – odmítnuto.
   click(env, 'schvalit', '2026-0001');
@@ -185,7 +208,7 @@ test('varování ve vlákně: špatný účet, nesedící součet, chybí příl
     'Číslo účtu ': '2000145398/0800', 'Doklady': 'Barva 100 Kč\nŠtětec 50 Kč',
     'Celkem žádám o proplacení': '200', 'Oddíl': 'Skauti'
   });
-  const thread = env.calls.slack[1].body.text;
+  const thread = JSON.stringify(env.calls.slack[0].body.blocks);
   assert.match(thread, /Součet položek/);
   assert.match(thread, /Číslo účtu neprošlo/);
   assert.match(thread, /nemá přiložený doklad/);
@@ -226,8 +249,9 @@ test('QR dialog ukáže jen schválené žádosti a účet nikdy nejde do Slacku
     'Celkem žádám o proplacení': '10' });
   click(env, 'schvalit', '2026-0001');
   click(env, 'schvalit', '2026-0002');
-  const hint = env.calls.slack.filter(c => c.body.thread_ts).map(c => c.body.text).join('\n');
-  assert.match(hint, /QR platby/);
+  assert.equal(env.calls.uploads.length, 1, 'QR jen pro platný účet');
+  const vlakno = env.calls.slack.filter(c => c.body.thread_ts).map(c => c.body.text).join('\n');
+  assert.match(vlakno, /QR platbu nejde vytvořit/);
 
   env.ctx.showPaymentQrDialog();
   const d = env.calls.dialogs.pop();
@@ -240,9 +264,28 @@ test('QR dialog ukáže jen schválené žádosti a účet nikdy nejde do Slacku
   assert.ok(!JSON.stringify(env.calls.slack).includes('2000145399'));
 });
 
+test('SLACK_POST_QR=false: žádný obrázek, jen odkaz na dialog v tabulce', () => {
+  const env = loadScript(Object.assign({}, PROPS, { SLACK_POST_QR: 'false' }), () => { throw new Error(); });
+  submit(env, { 'Jméno a Příjmení ': 'A', 'Číslo účtu ': '19/0800', 'Celkem žádám o proplacení': '10' });
+  click(env, 'schvalit', '2026-0001');
+  assert.equal(env.calls.uploads.length, 0);
+  assert.ok(env.calls.slack.some(c => /Proplácení → QR platby/.test(c.body.text || '')));
+});
+
+test('QR dialog: schvalovatel se pozná i bez ohledu na velikost písmen', () => {
+  const env = loadScript(Object.assign({}, PROPS, { APPROVERS: 'Hospodar@Example.invalid ' }),
+    () => { throw new Error(); }, 'hospodar@example.INVALID');
+  env.ctx.showPaymentQrDialog();
+  assert.ok(env.calls.dialogs.pop().html !== undefined);
+});
+
 test('QR dialog je jen pro schvalovatele', () => {
   const env = loadScript(Object.assign({}, PROPS, { APPROVERS: 'hospodar@example.invalid' }),
     () => { throw new Error(); });
   env.ctx.showPaymentQrDialog();
-  assert.match(env.calls.dialogs.pop().alert, /jen schvalovatel/);
+  assert.match(env.calls.dialogs.pop().alert, /jen schvalovatel[\s\S]*nezjistil/);
+  const env2 = loadScript(Object.assign({}, PROPS, { APPROVERS: 'hospodar@example.invalid' }),
+    () => { throw new Error(); }, 'jiny@example.invalid');
+  env2.ctx.showPaymentQrDialog();
+  assert.match(env2.calls.dialogs.pop().alert, /vidí jako: jiny@example.invalid/);
 });

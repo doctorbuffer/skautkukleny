@@ -236,9 +236,26 @@ function slackEscape(s) {
 }
 
 /**
- * Sestaví Slack zprávy. Záměrně BEZ osobních údajů: žádné číslo účtu,
- * e-mail, datum narození ani adresa.
- * req: {id, jmeno, castka, oddil, akce, doklady, pocetSkenu, rowUrl, castkaNesedi}
+ * Kontroly žádosti. Výsledky se ukazují jen jako varování ve Slack zprávě,
+ * žádost se přijme vždy. req: {castka, doklady, ucet, pocetSkenu}
+ */
+function computeWarnings(req) {
+  var out = [];
+  if (isNaN(req.castka)) out.push('Celkovou částku nejde přečíst jako číslo.');
+  var soucet = sumAmountsInText(req.doklady);
+  if (soucet !== null && !isNaN(req.castka) && Math.abs(soucet - req.castka) > 1) {
+    out.push('Součet položek v popisu (' + formatCzk(soucet) +
+      ') nesedí s celkovou částkou (' + formatCzk(req.castka) + ').');
+  }
+  if (!validateCzAccount(req.ucet).ok) out.push('Číslo účtu neprošlo kontrolou – ověřte v tabulce.');
+  if (!req.pocetSkenu) out.push('Žádost nemá přiložený doklad.');
+  return out;
+}
+
+/**
+ * Texty Slack zprávy: `main` = souhrnný řádek, `details` = doklady, přílohy,
+ * varování a odkaz. Záměrně BEZ osobních údajů: žádné číslo účtu, e-mail,
+ * datum narození ani adresa.
  */
 function buildSlackMessages(req) {
   var castka = isNaN(req.castka) ? '(neplatná částka)' : formatCzk(req.castka);
@@ -247,13 +264,18 @@ function buildSlackMessages(req) {
     ' · ' + slackEscape(req.oddil || 'oddíl neuveden') +
     (req.akce ? ' · ' + slackEscape(req.akce) : '');
   var lines = [];
-  if (req.doklady) lines.push('*Doklady:*\n' + slackEscape(req.doklady));
-  lines.push('*Počet příloh:* ' + (req.pocetSkenu || 0));
+  if (req.doklady) {
+    var doklady = String(req.doklady);
+    // Sekce Block Kit unese max. 3000 znaků.
+    if (doklady.length > 2400) doklady = doklady.slice(0, 2400) + '… (zkráceno, celé v tabulce)';
+    lines.push('*Doklady:*\n' + slackEscape(doklady));
+  }
+  lines.push('*Počet příloh:* ' + (req.pocetSkenu || 0) +
+    (req.rowUrl ? ' · <' + req.rowUrl + '|Otevřít žádost v tabulce>' : ''));
   if (req.varovani && req.varovani.length) {
     lines.push('⚠️ ' + req.varovani.map(slackEscape).join('\n⚠️ '));
   }
-  if (req.rowUrl) lines.push('<' + req.rowUrl + '|Otevřít žádost v tabulce>');
-  return { main: main, thread: lines.join('\n') };
+  return { main: main, details: lines.join('\n') };
 }
 
 /**
@@ -286,9 +308,11 @@ function actionsForState(stav) {
  * stavInfo: volitelný text "kdo, kdy" k aktuálnímu stavu.
  */
 function buildRequestBlocks(req, stav, stavInfo) {
-  var text = buildSlackMessages(req).main;
+  var msgs = buildSlackMessages(req);
+  var text = msgs.main;
   var blocks = [
     { type: 'section', text: { type: 'mrkdwn', text: text } },
+    { type: 'section', text: { type: 'mrkdwn', text: msgs.details } },
     {
       type: 'context',
       elements: [{
@@ -326,6 +350,16 @@ function buildRequestBlocks(req, stav, stavInfo) {
     });
   }
   return { text: text + ' – ' + (stav || STAVY.PODANO), blocks: blocks };
+}
+
+/**
+ * Seznam Slack ID z nastavení: oddělovače čárka, středník i mezera; odstraní
+ * uvozovky, @, neviditelné znaky apod. "U01AB, 'u02cd'" -> ["U01AB", "U02CD"].
+ */
+function normalizeSlackIds(value) {
+  return String(value == null ? '' : value).split(/[,;\s]+/)
+    .map(function (s) { return s.toUpperCase().replace(/[^A-Z0-9]/g, ''); })
+    .filter(function (s) { return s.length > 0; });
 }
 
 /**
@@ -457,8 +491,10 @@ if (typeof module !== 'undefined') {
     formatRequestId: formatRequestId, nextSequence: nextSequence, idToVs: idToVs,
     extractDriveIds: extractDriveIds, slug: slug, attachmentName: attachmentName,
     buildSlackMessages: buildSlackMessages, sumAmountsInText: sumAmountsInText,
+    computeWarnings: computeWarnings,
     SLACK_AKCE: SLACK_AKCE, actionsForState: actionsForState,
     buildRequestBlocks: buildRequestBlocks, parseSlackInteraction: parseSlackInteraction,
+    normalizeSlackIds: normalizeSlackIds,
     parseFioTransactions: parseFioTransactions, matchPayments: matchPayments
   };
 }

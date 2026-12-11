@@ -68,7 +68,7 @@ test('Slack zprávy neobsahují osobní údaje', () => {
     // pole, která se do Slacku dostat nesmí:
     ucet: '19-2000145399/0800', email: 'jana@example.invalid'
   });
-  const all = m.main + m.thread;
+  const all = m.main + m.details;
   assert.ok(m.main.includes('2026-0001'));
   assert.ok(m.main.includes('1 200 Kč'));
   assert.ok(all.includes('&lt;na kostýmy&gt;'));
@@ -169,4 +169,11 @@ test('buildSpayd – QR platba', () => {
   assert.equal(L.buildSpayd({ ucet: '2000145398/0800', castka: 10, id: 'x' }), null); // špatný účet
   assert.equal(L.buildSpayd({ ucet: '19/0800', castka: NaN, id: 'x' }), null);
   assert.equal(L.buildSpayd({ ucet: '19/0800', castka: 0, id: 'x' }), null);
+});
+
+test('normalizeSlackIds toleruje uvozovky, @, mezery a neviditelné znaky', () => {
+  assert.deepEqual(L.normalizeSlackIds('U01AB, "u02cd";@U03EF​  U04GH'),
+    ['U01AB', 'U02CD', 'U03EF', 'U04GH']);
+  assert.deepEqual(L.normalizeSlackIds(''), []);
+  assert.deepEqual(L.normalizeSlackIds(undefined), []);
 });

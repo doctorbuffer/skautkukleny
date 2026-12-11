@@ -119,7 +119,7 @@ function readRequest(sheet, row) {
     return i === -1 ? '' : String(v[i] == null ? '' : v[i]).trim();
   };
   var admin = function (name) { return v[cols[name] - 1]; };
-  return {
+  var req = {
     row: row,
     id: String(admin('ID') || ''),
     vs: String(admin('VS') || ''),
@@ -133,8 +133,12 @@ function readRequest(sheet, row) {
     castka: parseAmount(get(OTAZKY.castka)),
     oddil: get(OTAZKY.oddil),
     akce: get(OTAZKY.akce),
+    doklady: get(OTAZKY.doklady),
     rowUrl: rowUrl(sheet, row)
   };
+  req.pocetSkenu = extractDriveIds(get(OTAZKY.skeny)).length;
+  req.varovani = computeWarnings(req);
+  return req;
 }
 
 /** Najde řádek podle ID žádosti; vrací číslo řádku nebo -1. */
