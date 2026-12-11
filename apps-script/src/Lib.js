@@ -236,6 +236,120 @@ function buildSlackMessages(req) {
 }
 
 /**
+ * Tlačítka ve Slack zprávě. `from` = ve kterých stavech se tlačítko ukazuje
+ * (a ve kterých je akce povolená – kontroluje se i při kliknutí).
+ */
+var SLACK_AKCE = {
+  schvalit: { label: 'Schválit', stav: STAVY.SCHVALENO, from: [STAVY.PODANO, STAVY.VRACENO], style: 'primary' },
+  vratit: { label: 'Vrátit k doplnění', stav: STAVY.VRACENO, from: [STAVY.PODANO] },
+  zamitnout: {
+    label: 'Zamítnout', stav: STAVY.ZAMITNUTO, from: [STAVY.PODANO, STAVY.VRACENO], style: 'danger',
+    confirm: 'Opravdu zamítnout žádost? Žadatel dostane e-mail.'
+  },
+  proplaceno: {
+    label: 'Označit jako proplacené', stav: STAVY.PROPLACENO, from: [STAVY.SCHVALENO],
+    confirm: 'Platba byla odeslána? Pokud jste platili s VS žádosti, označí se to samo po spárování s Fio.'
+  }
+};
+var SLACK_ACTION_PREFIX = 'proplaceni_';
+
+function actionsForState(stav) {
+  return Object.keys(SLACK_AKCE).filter(function (k) {
+    return SLACK_AKCE[k].from.indexOf(stav) !== -1;
+  });
+}
+
+/**
+ * Hlavní Slack zpráva jako Block Kit: text žádosti, řádek se stavem
+ * a tlačítka povolená v daném stavu. Bez osobních údajů.
+ * stavInfo: volitelný text "kdo, kdy" k aktuálnímu stavu.
+ */
+function buildRequestBlocks(req, stav, stavInfo) {
+  var text = buildSlackMessages(req).main;
+  var blocks = [
+    { type: 'section', text: { type: 'mrkdwn', text: text } },
+    {
+      type: 'context',
+      elements: [{
+        type: 'mrkdwn',
+        text: 'Stav: *' + slackEscape(stav || STAVY.PODANO) + '*' +
+          (stavInfo ? ' · ' + slackEscape(stavInfo) : '') +
+          (req.vs ? ' · VS ' + slackEscape(req.vs) : '')
+      }]
+    }
+  ];
+  var akce = actionsForState(stav || STAVY.PODANO);
+  if (akce.length) {
+    blocks.push({
+      type: 'actions',
+      block_id: 'proplaceni_akce',
+      elements: akce.map(function (k) {
+        var a = SLACK_AKCE[k];
+        var btn = {
+          type: 'button',
+          action_id: SLACK_ACTION_PREFIX + k,
+          text: { type: 'plain_text', text: a.label },
+          value: String(req.id)
+        };
+        if (a.style) btn.style = a.style;
+        if (a.confirm) {
+          btn.confirm = {
+            title: { type: 'plain_text', text: a.label },
+            text: { type: 'plain_text', text: a.confirm },
+            confirm: { type: 'plain_text', text: 'Ano' },
+            deny: { type: 'plain_text', text: 'Zpět' }
+          };
+        }
+        return btn;
+      })
+    });
+  }
+  return { text: text + ' – ' + (stav || STAVY.PODANO), blocks: blocks };
+}
+
+/**
+ * Ověří a rozebere kliknutí na tlačítko (payload typu block_actions).
+ * Apps Script v doPost nevidí HTTP hlavičky, takže nejde ověřit podpis
+ * X-Slack-Signature. Místo toho kontrolujeme: verification token aplikace,
+ * workspace, kanál a to, že kliká schvalovatel.
+ * opts: {verificationToken, teamId, channelId, approverIds: []}
+ */
+function parseSlackInteraction(payload, opts) {
+  var fail = function (reason) { return { ok: false, reason: reason }; };
+  if (!payload || payload.type !== 'block_actions') return fail('Nepodporovaný typ požadavku.');
+  if (!opts.verificationToken || payload.token !== opts.verificationToken) {
+    return fail('Neplatný verification token.');
+  }
+  if (opts.teamId && (!payload.team || payload.team.id !== opts.teamId)) return fail('Jiný workspace.');
+  if (opts.channelId && (!payload.channel || payload.channel.id !== opts.channelId)) {
+    return fail('Jiný kanál.');
+  }
+  var action = (payload.actions || [])[0];
+  if (!action || String(action.action_id).indexOf(SLACK_ACTION_PREFIX) !== 0) {
+    return fail('Neznámá akce.');
+  }
+  var key = String(action.action_id).slice(SLACK_ACTION_PREFIX.length);
+  if (!SLACK_AKCE[key]) return fail('Neznámá akce.');
+  var user = payload.user || {};
+  var base = {
+    actionKey: key,
+    id: String(action.value || ''),
+    userId: user.id || '',
+    userName: user.name || user.username || user.id || '',
+    messageTs: payload.message ? payload.message.ts : (payload.container || {}).message_ts,
+    responseUrl: payload.response_url || ''
+  };
+  if (!/^\d{4}-\d{4}$/.test(base.id)) return fail('Chybí ID žádosti.');
+  if ((opts.approverIds || []).indexOf(base.userId) === -1) {
+    base.ok = false;
+    base.reason = 'Žádosti může schvalovat jen vedoucí střediska, hospodář nebo pověřená osoba.';
+    return base;
+  }
+  base.ok = true;
+  return base;
+}
+
+/**
  * Zkontroluje, zda součet částek v textu dokladů odpovídá celkové částce.
  * Bere čísla, za kterými následuje "Kč" / ",-" nebo která stojí na konci řádku.
  * Vrací null, když v textu žádné částky nejsou (nelze ověřit).
@@ -322,6 +436,8 @@ if (typeof module !== 'undefined') {
     formatRequestId: formatRequestId, nextSequence: nextSequence, idToVs: idToVs,
     extractDriveIds: extractDriveIds, slug: slug, attachmentName: attachmentName,
     buildSlackMessages: buildSlackMessages, sumAmountsInText: sumAmountsInText,
+    SLACK_AKCE: SLACK_AKCE, actionsForState: actionsForState,
+    buildRequestBlocks: buildRequestBlocks, parseSlackInteraction: parseSlackInteraction,
     parseFioTransactions: parseFioTransactions, matchPayments: matchPayments
   };
 }

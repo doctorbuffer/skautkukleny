@@ -6,9 +6,9 @@ Skript je vázaný na tabulku „Proplacení dokladů (Odpovědi)“. Dělá toh
   - přidělí žádosti ID `RRRR-NNNN` a variabilní symbol, nastaví stav *Podáno*,
   - zkontroluje částku, součet položek, číslo účtu (modulo 11) a přílohy,
   - přejmenuje přílohy na `ID_oddil_castkaKc_NN.ext`,
-  - pošle do Slacku zprávu a vlákno **bez osobních údajů**,
+  - pošle do Slacku zprávu s tlačítky a vlákno, obojí **bez osobních údajů**,
   - pošle žadateli potvrzovací e-mail.
-- **Při ruční změně sloupce Stav:**
+- **Po kliknutí na tlačítko ve Slacku nebo ruční změně sloupce Stav:**
   - doplní, kdo a kdy žádost schválil, případně datum proplacení,
   - napíše do Slack vlákna a pošle žadateli e-mail.
 - **Jednou za hodinu (když je nastavený `FIO_TOKEN`):** spáruje odchozí platby z Fio
@@ -22,7 +22,8 @@ Skript je vázaný na tabulku „Proplacení dokladů (Odpovědi)“. Dělá toh
 | `src/Config.js` | Načtení konfigurace ze Script Properties. |
 | `src/Main.js` | Menu, `onFormSubmit`, `onStatusEdit`, e-maily, triggery. |
 | `src/Sheet.js` | Správní sloupce, validace stavů, ochrana rozsahu, doplnění ID. |
-| `src/Slack.js` | `chat.postMessage`. |
+| `src/Slack.js` | `chat.postMessage`, `chat.update`, odpovědi na kliknutí. |
+| `src/WebApp.js` | `doPost` – zpracování Slack tlačítek. |
 | `src/Fio.js` | Stažení pohybů z Fio API a párování. |
 
 ## Nastavení (jednorázově)
@@ -73,12 +74,59 @@ Zvolte účet, ze kterého se proplácí, a oprávnění **pouze sledovat účet
 čtení nejde zneužít k odeslání platby. Fio povoluje jeden dotaz na token za 30 s,
 skript se ptá jednou za hodinu.
 
-### Slack workflow
+### Slack aplikace a tlačítka
 
-Skript posílá zprávu stejně jako dřív: hlavní zprávu a za ni vlákno. Mezi nimi čeká 7 s
-(`SLACK_THREAD_DELAY_MS`), aby se stihlo spustit stávající Slack workflow s tlačítkem.
-Text hlavní zprávy se ale změnil. Pokud workflow filtruje zprávy podle textu
-(např. „chce proplatit“), upravte filtr.
+Tlačítka nahrazují dosavadní Slack workflow. Každá žádost má ve Slacku jednu zprávu bota.
+Tlačítka v ní odpovídají aktuálnímu stavu:
+
+| Stav | Tlačítka |
+|---|---|
+| Podáno | **Schválit** · Vrátit k doplnění · Zamítnout |
+| Vráceno k doplnění | **Schválit** · Zamítnout |
+| Schváleno | Označit jako proplacené (pokud se platba nespáruje z Fio sama) |
+| Proplaceno, Zamítnuto, Zaúčtováno | žádná |
+
+Kliknutí:
+- zapíše stav do tabulky, u schválení i kdo a kdy,
+- překreslí zprávu a napíše změnu do vlákna,
+- pošle žadateli e-mail.
+
+Kliknout smí jen Slack účty v `SLACK_APPROVER_IDS`, ostatní dostanou hlášku viditelnou jen
+pro ně. Změna stavu přímo v tabulce funguje dál a zprávu ve Slacku také překreslí.
+
+Nastavení:
+1. **Nasadit webovou aplikaci:** v editoru Apps Scriptu zvolte *Nasadit* → *Nové nasazení*
+   → *Webová aplikace*. Spouštět jako *Já*, přístup *Kdokoli*. Zkopírujte URL končící `/exec`.
+   - Po každé změně kódu je potřeba *Spravovat nasazení* → upravit → *Nová verze*,
+     jinak web běží se starým kódem. URL zůstane stejná.
+2. **Slack aplikace** ([api.slack.com/apps](https://api.slack.com/apps)):
+   - *Interactivity & Shortcuts* → zapnout, do *Request URL* vložit URL z kroku 1.
+   - *OAuth & Permissions*: stačí scope `chat:write`. Bota pozvěte do kanálu (`/invite`).
+   - *Basic Information* → *App Credentials* → **Verification Token**: uložit do
+     `SLACK_VERIFICATION_TOKEN`.
+3. **Vlastnosti skriptu:**
+   - `SLACK_TEAM_ID`: ID workspace (`T…`), je vidět v URL Slacku v prohlížeči,
+   - `SLACK_APPROVER_IDS`: Slack ID schvalovatelů (`U…`) oddělená čárkou. ID najdete
+     v profilu člověka: ⋮ → *Kopírovat ID člena*.
+4. **Vypnout staré Slack workflow** s tlačítkem, aby se žádosti nezdvojovaly.
+
+**Omezení:**
+- **Podpis požadavků:** Apps Script nevidí HTTP hlavičky, takže nejde ověřit podpis
+  požadavků od Slacku (`X-Slack-Signature`). Skript proto kontroluje:
+  - verification token,
+  - workspace,
+  - kanál,
+  - Slack ID schvalovatele,
+  - povolený přechod stavu.
+
+  Verification token Slack označuje za zastaralý, ale dál ho posílá. Kdyby ho jednou
+  přestal posílat, je řešením malý mezikrok (např. Cloudflare Worker), který podpis ověří
+  a požadavek předá skriptu.
+- **Odezva:** Slack čeká na odpověď 3 s. Při prvním spuštění po delší pauze to Apps Script
+  nemusí stihnout a Slack u tlačítka ukáže varování. Akce se přesto provede, zpráva se
+  překreslí během pár sekund. **Ověřit na testovacím kanálu před ostrým provozem.**
+- **Starší žádosti** poslal původní skript, takže tlačítka mít nebudou. Jejich stav se
+  nastavuje v tabulce.
 
 ## Testy
 
@@ -86,5 +134,9 @@ Text hlavní zprávy se ale změnil. Pokud workflow filtruje zprávy podle textu
 npm test
 ```
 
-Testy pokrývají `src/Lib.js`. Kód, který volá Google služby, se ověřuje ručně na kopii
-tabulky (viz `docs/proplaceni-dokladu-navrh.md`, sekce Testování).
+- `tests/lib.test.js` testuje čisté funkce.
+- `tests/gas-sim.test.js` simuluje celý tok s napodobenými Google, Slack a Fio službami:
+  formulář → tlačítka → Fio.
+
+Chování skutečných služeb (oprávnění, odezva Slacku, formát odpovědi Fio) je potřeba ověřit
+na kopii tabulky (viz `docs/proplaceni-dokladu-navrh.md`, sekce Testování).

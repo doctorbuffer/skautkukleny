@@ -5,14 +5,17 @@
  * Povinné:
  *   SLACK_BOT_TOKEN        xoxb-… token Slack aplikace
  *   SLACK_CHANNEL_ID       ID kanálu pro žádosti (C…)
+ *   SLACK_VERIFICATION_TOKEN  Verification Token Slack aplikace (Basic Information
+ *                          → App Credentials); ověřuje kliknutí na tlačítka
+ *   SLACK_TEAM_ID          ID workspace (T…)
+ *   SLACK_APPROVER_IDS     Slack ID schvalovatelů (U…) oddělená čárkou
  * Volitelné:
  *   ADMIN_EMAIL            kam posílat upozornění na chyby
  *   APPROVERS              e-maily oddělené čárkou; smí měnit správní sloupce
  *   FIO_TOKEN              Fio API token JEN PRO ČTENÍ (párování plateb)
  *   FIO_LOOKBACK_DAYS      kolik dní zpět párovat platby (výchozí 60, max. 89 –
  *                          starší data Fio bez dodatečné autorizace nevydá)
- *   SLACK_THREAD_DELAY_MS  pauza před odpovědí ve vlákně (výchozí 7000,
- *                          kvůli spouštění Slack workflow na první zprávě)
+ *   SLACK_THREAD_DELAY_MS  pauza před odpovědí ve vlákně (výchozí 0)
  *   SEND_CONFIRMATION_EMAIL  "false" vypne potvrzovací e-maily žadatelům
  *   RENAME_ATTACHMENTS     "false" vypne přejmenování příloh
  *   RESPONSES_SHEET_NAME   název listu s odpověďmi (výchozí "Odpovědi formuláře 1")
@@ -23,12 +26,18 @@ function getConfig() {
     if (p[name] == null || p[name] === '') return def;
     return String(p[name]).toLowerCase() !== 'false';
   };
+  var list = function (v) {
+    return (v || '').split(',').map(function (s) { return s.trim(); }).filter(String);
+  };
   return {
     slackToken: p.SLACK_BOT_TOKEN || '',
     slackChannelId: p.SLACK_CHANNEL_ID || '',
-    slackThreadDelayMs: p.SLACK_THREAD_DELAY_MS ? Number(p.SLACK_THREAD_DELAY_MS) : 7000,
+    slackThreadDelayMs: p.SLACK_THREAD_DELAY_MS ? Number(p.SLACK_THREAD_DELAY_MS) : 0,
+    slackVerificationToken: p.SLACK_VERIFICATION_TOKEN || '',
+    slackTeamId: p.SLACK_TEAM_ID || '',
+    slackApproverIds: list(p.SLACK_APPROVER_IDS),
     adminEmail: p.ADMIN_EMAIL || '',
-    approvers: (p.APPROVERS || '').split(',').map(function (s) { return s.trim(); }).filter(String),
+    approvers: list(p.APPROVERS),
     fioToken: p.FIO_TOKEN || '',
     fioLookbackDays: p.FIO_LOOKBACK_DAYS ? Number(p.FIO_LOOKBACK_DAYS) : 60,
     sendConfirmationEmail: flag('SEND_CONFIRMATION_EMAIL', true),

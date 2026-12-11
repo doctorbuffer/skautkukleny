@@ -114,3 +114,50 @@ test('parseFioTransactions + matchPayments', () => {
   ]);
   assert.deepEqual(L.parseFioTransactions({}), []);
 });
+
+test('tlačítka podle stavu', () => {
+  assert.deepEqual(L.actionsForState('Podáno'), ['schvalit', 'vratit', 'zamitnout']);
+  assert.deepEqual(L.actionsForState('Vráceno k doplnění'), ['schvalit', 'zamitnout']);
+  assert.deepEqual(L.actionsForState('Schváleno'), ['proplaceno']);
+  assert.deepEqual(L.actionsForState('Proplaceno'), []);
+});
+
+test('buildRequestBlocks', () => {
+  const req = { id: '2026-0001', jmeno: 'Jana Testová', castka: 500, oddil: 'Skauti', vs: '20260001',
+    ucet: '19-2000145399/0800' };
+  const podano = L.buildRequestBlocks(req, 'Podáno', '');
+  const actions = podano.blocks.find(b => b.type === 'actions');
+  assert.deepEqual(actions.elements.map(e => e.action_id),
+    ['proplaceni_schvalit', 'proplaceni_vratit', 'proplaceni_zamitnout']);
+  assert.ok(actions.elements.every(e => e.value === '2026-0001'));
+  assert.ok(actions.elements.find(e => e.action_id === 'proplaceni_zamitnout').confirm);
+  assert.ok(!JSON.stringify(podano).includes('2000145399'));
+  const hotovo = L.buildRequestBlocks(req, 'Proplaceno', '@hospodar, 1. 12. 2026');
+  assert.equal(hotovo.blocks.find(b => b.type === 'actions'), undefined);
+  assert.ok(JSON.stringify(hotovo.blocks).includes('@hospodar'));
+});
+
+test('parseSlackInteraction ověřuje token, workspace, kanál a schvalovatele', () => {
+  const opts = { verificationToken: 'vt', teamId: 'T1', channelId: 'C1', approverIds: ['U1'] };
+  const payload = (over = {}) => Object.assign({
+    type: 'block_actions', token: 'vt', team: { id: 'T1' }, channel: { id: 'C1' },
+    user: { id: 'U1', name: 'hospodar' }, message: { ts: '123.456' },
+    response_url: 'https://hooks.slack.com/actions/x',
+    actions: [{ action_id: 'proplaceni_schvalit', value: '2026-0001' }]
+  }, over);
+  const ok = L.parseSlackInteraction(payload(), opts);
+  assert.equal(ok.ok, true);
+  assert.equal(ok.actionKey, 'schvalit');
+  assert.equal(ok.id, '2026-0001');
+  assert.equal(ok.messageTs, '123.456');
+  assert.equal(L.parseSlackInteraction(payload({ token: 'x' }), opts).ok, false);
+  assert.equal(L.parseSlackInteraction(payload({ team: { id: 'T2' } }), opts).ok, false);
+  assert.equal(L.parseSlackInteraction(payload({ channel: { id: 'C2' } }), opts).ok, false);
+  assert.equal(L.parseSlackInteraction(payload({ type: 'view_submission' }), opts).ok, false);
+  assert.equal(L.parseSlackInteraction(payload({ actions: [{ action_id: 'proplaceni_smazat', value: '2026-0001' }] }), opts).ok, false);
+  assert.equal(L.parseSlackInteraction(payload({ actions: [{ action_id: 'proplaceni_schvalit', value: 'x' }] }), opts).ok, false);
+  const cizi = L.parseSlackInteraction(payload({ user: { id: 'U9', name: 'nekdo' } }), opts);
+  assert.equal(cizi.ok, false);
+  assert.equal(cizi.userId, 'U9'); // aby šlo poslat ephemeral odpověď
+  assert.equal(L.parseSlackInteraction(payload(), Object.assign({}, opts, { verificationToken: '' })).ok, false);
+});

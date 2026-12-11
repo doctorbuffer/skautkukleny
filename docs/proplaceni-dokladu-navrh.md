@@ -19,7 +19,8 @@ formuláře proto odvozuji jen z dat v tabulce.
                   │                                               │
                   └──► Drive (složka uploadů formuláře)           └──► Slack: zpráva + vlákno se
                                                                        všemi poli; Slack workflow
-                                                                       přidá tlačítko
+                                                                       přidá tlačítko (nahrazeno
+                                                                       tlačítky bota, fáze 2)
 ```
 
 - **Objem:** ~180 žádostí od dubna 2022, tj. ~40 ročně. Špičky jsou kolem podzimních výprav
@@ -199,18 +200,16 @@ Doporučení:
 | Nasazení na kopii, test, pak ostrý provoz | ⏳ ručně |
 
 ### Fáze 2 – schvalování ve Slacku a pohodlí hospodáře
-1. **Slack tlačítka *Schválit / Vrátit / Zamítnout*** přímo ve zprávě bota. Nahradí stávající
-   workflow a stav se zapíše rovnou do tabulky.
-   - Technicky: Slack *Interactivity* → Apps Script Web App `doPost`.
-   - **Omezení:** Apps Script v `doPost` nevidí HTTP hlavičky, takže nejde ověřit podpis
-     požadavku od Slacku. Náhrada je kontrola, že klikající je v seznamu schvalovatelů
-     (Slack user ID). Případně tenký proxy (např. Cloudflare Worker), který podpis ověří.
-2. **Hromadné platby do Fio:** tlačítko „Připravit platby“ nahraje schválené žádosti jako
-   platební příkazy s VS přes Fio API.
-   - Potřebuje druhý token s oprávněním zadávat příkazy.
-   - Podle dokumentace Fio API (verze 16. 10. 2025, kap. 6) se nahrané příkazy sdruží do dávky,
-     kterou musí oprávněná osoba dodatečně autorizovat (SMS / Fio podpis). Bez toho banka
-     nic neodešle, takže token nejde zneužít k odeslání peněz bez vědomí hospodáře.
+1. **Slack tlačítka *Schválit / Vrátit / Zamítnout / Označit jako proplacené*** – ✅ kód hotový.
+   Nahrazují stávající workflow a stav zapisují rovnou do tabulky.
+   - Technicky: Slack *Interactivity* → Apps Script Web App `doPost` (`apps-script/src/WebApp.js`).
+   - Postup nastavení a omezení (ověření požadavků, 3s limit odezvy) jsou v `apps-script/README.md`.
+2. **Hromadné platby do Fio** (rozhodnutí odloženo): tlačítko „Připravit platby“ nahraje
+   schválené žádosti do Fio jako připravené platební příkazy. Hospodář je pak v internetovém
+   bankovnictví potvrdí najednou jednou SMS nebo Fio podpisem.
+   - Potřebuje druhý Fio token s oprávněním zadávat příkazy.
+   - Podle dokumentace Fio API (verze 16. 10. 2025, kap. 6) banka bez dodatečné autorizace
+     oprávněnou osobou nic neodešle.
 3. Číselník akcí / dotací v listu *Číselníky* a jeho synchronizace do formuláře
    (`FormApp`, skript upraví možnosti v rozbalovacím seznamu).
 4. Týdenní souhrn do Slacku: „čeká na schválení X, na proplacení Y Kč“.

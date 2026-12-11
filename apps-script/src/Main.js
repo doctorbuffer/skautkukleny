@@ -86,8 +86,10 @@ function onFormSubmit(e) {
 
     if (cfg.renameAttachments) renameAttachments(req);
 
+    req.vs = idToVs(id);
     var msgs = buildSlackMessages(req);
-    var ts = slackPost(cfg, msgs.main);
+    var main = buildRequestBlocks(req, STAVY.PODANO, '');
+    var ts = slackPost(cfg, main.text, null, main.blocks);
     sheet.getRange(row, cols['Slack ts']).setValue("'" + ts);
     if (cfg.slackThreadDelayMs > 0) Utilities.sleep(cfg.slackThreadDelayMs);
     slackPost(cfg, msgs.thread, ts);
@@ -157,34 +159,47 @@ function onStatusEdit(e) {
   }
 }
 
-/** Společná reakce na změnu stavu: zpráva do vlákna + e-mail žadateli. */
+/**
+ * Společná reakce na změnu stavu (z tabulky, ze Slack tlačítka i z Fio):
+ * překreslí hlavní Slack zprávu (jiná tlačítka), napíše do vlákna
+ * a pošle e-mail žadateli.
+ */
 function onStatusChanged(cfg, sheet, row, stav, kdo) {
-  var cols = ensureAdminColumns(sheet);
-  var headers = getHeaders(sheet);
-  var values = sheet.getRange(row, 1, 1, sheet.getLastColumn()).getValues()[0];
-  var id = values[cols['ID'] - 1];
-  var ts = String(values[cols['Slack ts'] - 1] || '');
-  var email = values[findColumn(headers, OTAZKY.email)];
-  var poznamka = values[cols['Poznámka hospodáře'] - 1];
+  var req = readRequest(sheet, row);
+  var dnes = Utilities.formatDate(new Date(), 'Europe/Prague', 'd. M. yyyy');
+  var info = (kdo ? kdo + ', ' : '') + dnes;
 
-  var ikony = {};
-  ikony[STAVY.SCHVALENO] = '👍';
-  ikony[STAVY.VRACENO] = '↩️';
-  ikony[STAVY.ZAMITNUTO] = '⛔';
-  ikony[STAVY.PROPLACENO] = '✅';
-  ikony[STAVY.ZAUCTOVANO] = '📒';
-  var text = (ikony[stav] || 'ℹ️') + ' Stav žádosti ' + id + ': *' + stav + '*' +
-    (kdo ? ' (' + slackEscape(kdo) + ')' : '');
-  if (ts && cfg.slackToken) slackPost(cfg, text, ts);
+  if (req.slackTs && cfg.slackToken) {
+    var main = buildRequestBlocks(req, stav, info);
+    try {
+      slackUpdate(cfg, req.slackTs, main.text, main.blocks);
+    } catch (err) {
+      // Starší zprávy (před nasazením tlačítek) poslal jiný skript – nejde je upravit.
+      Logger.log('Úprava Slack zprávy ' + req.id + ' selhala: ' + err);
+    }
+    var ikony = {};
+    ikony[STAVY.SCHVALENO] = '👍';
+    ikony[STAVY.VRACENO] = '↩️';
+    ikony[STAVY.ZAMITNUTO] = '⛔';
+    ikony[STAVY.PROPLACENO] = '✅';
+    ikony[STAVY.ZAUCTOVANO] = '📒';
+    slackPost(cfg, (ikony[stav] || 'ℹ️') + ' *' + slackEscape(stav) + '* · ' + slackEscape(info),
+      req.slackTs);
+  }
 
   var notifikovat = [STAVY.SCHVALENO, STAVY.VRACENO, STAVY.ZAMITNUTO, STAVY.PROPLACENO];
-  if (cfg.sendConfirmationEmail && email && notifikovat.indexOf(stav) !== -1) {
+  if (cfg.sendConfirmationEmail && req.email && notifikovat.indexOf(stav) !== -1) {
+    var duvod = req.poznamka
+      ? '\nPoznámka hospodáře: ' + req.poznamka + '\n'
+      : ([STAVY.VRACENO, STAVY.ZAMITNUTO].indexOf(stav) !== -1
+        ? '\nDůvod ti sdělí ' + (kdo || 'hospodář') + '.\n' : '');
     MailApp.sendEmail({
-      to: email,
-      subject: 'Žádost o proplacení ' + id + ': ' + stav,
-      body: 'Ahoj,\n\ntvoje žádost o proplacení ' + id + ' má nový stav: ' + stav + '.\n' +
-        (poznamka ? '\nPoznámka hospodáře: ' + poznamka + '\n' : '') +
-        (stav === STAVY.VRACENO ? '\nProsím doplň žádost podle poznámky a pošli ji znovu.\n' : '') +
+      to: req.email,
+      subject: 'Žádost o proplacení ' + req.id + ': ' + stav,
+      body: 'Ahoj,\n\ntvoje žádost o proplacení ' + req.id +
+        (isNaN(req.castka) ? '' : ' (' + formatCzk(req.castka) + ')') +
+        ' má nový stav: ' + stav + '.\n' + duvod +
+        (stav === STAVY.VRACENO ? '\nProsím doplň žádost a pošli ji znovu.\n' : '') +
         '\nHospodář střediska'
     });
   }

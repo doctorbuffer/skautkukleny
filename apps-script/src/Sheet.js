@@ -109,6 +109,45 @@ function backfillIds() {
   SpreadsheetApp.getActive().toast('Doplněno ID: ' + count, 'Proplácení');
 }
 
+/** Načte žádost z řádku tabulky (pro překreslení Slack zprávy a e-maily). */
+function readRequest(sheet, row) {
+  var cols = ensureAdminColumns(sheet);
+  var headers = getHeaders(sheet);
+  var v = sheet.getRange(row, 1, 1, sheet.getLastColumn()).getValues()[0];
+  var get = function (aliases) {
+    var i = findColumn(headers, aliases);
+    return i === -1 ? '' : String(v[i] == null ? '' : v[i]).trim();
+  };
+  var admin = function (name) { return v[cols[name] - 1]; };
+  return {
+    row: row,
+    id: String(admin('ID') || ''),
+    vs: String(admin('VS') || ''),
+    stav: String(admin('Stav') || ''),
+    schvalil: String(admin('Schválil') || ''),
+    slackTs: String(admin('Slack ts') || ''),
+    poznamka: String(admin('Poznámka hospodáře') || ''),
+    jmeno: get(OTAZKY.jmeno),
+    email: get(OTAZKY.email),
+    castka: parseAmount(get(OTAZKY.castka)),
+    oddil: get(OTAZKY.oddil),
+    akce: get(OTAZKY.akce),
+    rowUrl: rowUrl(sheet, row)
+  };
+}
+
+/** Najde řádek podle ID žádosti; vrací číslo řádku nebo -1. */
+function findRowById(sheet, id) {
+  var cols = ensureAdminColumns(sheet);
+  var last = sheet.getLastRow();
+  if (last < 2) return -1;
+  var ids = sheet.getRange(2, cols['ID'], last - 1, 1).getValues();
+  for (var i = 0; i < ids.length; i++) {
+    if (String(ids[i][0]) === String(id)) return i + 2;
+  }
+  return -1;
+}
+
 function rowUrl(sheet, row) {
   return sheet.getParent().getUrl() + '#gid=' + sheet.getSheetId() + '&range=A' + row;
 }
