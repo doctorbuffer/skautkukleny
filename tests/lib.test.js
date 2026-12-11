@@ -161,3 +161,12 @@ test('parseSlackInteraction ověřuje token, workspace, kanál a schvalovatele',
   assert.equal(cizi.userId, 'U9'); // aby šlo poslat ephemeral odpověď
   assert.equal(L.parseSlackInteraction(payload(), Object.assign({}, opts, { verificationToken: '' })).ok, false);
 });
+
+test('buildSpayd – QR platba', () => {
+  assert.equal(L.buildSpayd({ ucet: '19-2000145399/0800', castka: 1161.58, vs: '20260183',
+    id: '2026-0183', jmeno: 'Jana Testová*' }),
+    'SPD*1.0*ACC:CZ6508000000192000145399*AM:1161.58*CC:CZK*X-VS:20260183*RN:JANA TESTOVA*MSG:PROPLACENI 2026-0183');
+  assert.equal(L.buildSpayd({ ucet: '2000145398/0800', castka: 10, id: 'x' }), null); // špatný účet
+  assert.equal(L.buildSpayd({ ucet: '19/0800', castka: NaN, id: 'x' }), null);
+  assert.equal(L.buildSpayd({ ucet: '19/0800', castka: 0, id: 'x' }), null);
+});

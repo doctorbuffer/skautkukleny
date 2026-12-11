@@ -44,12 +44,16 @@ function makeSheet() {
 
 function loadScript(props, fetchHandler) {
   const sheet = makeSheet();
-  const calls = { slack: [], mail: [], ephemeral: [], renamed: [] };
+  const calls = { slack: [], mail: [], ephemeral: [], renamed: [], dialogs: [] };
   let tsCounter = 100;
   const ctx = {
     console,
     PropertiesService: { getScriptProperties: () => ({ getProperties: () => props }) },
-    SpreadsheetApp: { getActive: () => ({ getSheetByName: () => sheet }), flush: () => {} },
+    SpreadsheetApp: {
+      getActive: () => ({ getSheetByName: () => sheet }), flush: () => {},
+      getUi: () => ({ showModalDialog: (h, t) => calls.dialogs.push({ html: h.html, title: t }),
+        alert: m => calls.dialogs.push({ alert: m }) })
+    },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     Utilities: {
       sleep() {},
@@ -62,6 +66,7 @@ function loadScript(props, fetchHandler) {
       getFileById: id => ({ getName: () => 'IMG.JPG', setName: n => calls.renamed.push([id, n]) })
     },
     ContentService: { createTextOutput: t => ({ text: t }) },
+    HtmlService: { createHtmlOutput: h => ({ html: h, setWidth() { return this; }, setHeight() { return this; } }) },
     UrlFetchApp: {
       fetch(url, opts) {
         if (url.startsWith('https://slack.com/api/')) {
@@ -79,7 +84,8 @@ function loadScript(props, fetchHandler) {
   };
   vm.createContext(ctx);
   const dir = path.join(__dirname, '..', 'apps-script', 'src');
-  for (const f of ['Lib.js', 'Config.js', 'Slack.js', 'Sheet.js', 'Fio.js', 'Main.js', 'WebApp.js']) {
+  for (const f of ['vendor/qrcode.js', 'Lib.js', 'Config.js', 'Slack.js', 'Sheet.js', 'Fio.js', 'Main.js',
+    'WebApp.js', 'Qr.js']) {
     vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
   }
   return { ctx, sheet, calls };
@@ -208,4 +214,35 @@ test('cizí požadavek bez platného tokenu se ignoruje', () => {
   env.ctx.doPost({ parameter: {} });
   assert.equal(env.sheet.data[1][col(env, 'Stav')], 'Podáno');
   assert.equal(env.calls.ephemeral.length, 0);
+});
+
+test('QR dialog ukáže jen schválené žádosti a účet nikdy nejde do Slacku', () => {
+  const env = loadScript(PROPS, () => { throw new Error('Fio se nemá volat'); });
+  submit(env, { 'E-mailová adresa': 'a@example.invalid', 'Jméno a Příjmení ': 'Jana Testová',
+    'Číslo účtu ': '19-2000145399/0800', 'Celkem žádám o proplacení': '1161,58', 'Oddíl': 'Vlčata' });
+  submit(env, { 'E-mailová adresa': 'b@example.invalid', 'Jméno a Příjmení ': 'Petr Test',
+    'Číslo účtu ': '2000145398/0800', 'Celkem žádám o proplacení': '50', 'Oddíl': 'Skauti' });
+  submit(env, { 'Jméno a Příjmení ': 'Neschválený <script>', 'Číslo účtu ': '19/0800',
+    'Celkem žádám o proplacení': '10' });
+  click(env, 'schvalit', '2026-0001');
+  click(env, 'schvalit', '2026-0002');
+  const hint = env.calls.slack.filter(c => c.body.thread_ts).map(c => c.body.text).join('\n');
+  assert.match(hint, /QR platby/);
+
+  env.ctx.showPaymentQrDialog();
+  const d = env.calls.dialogs.pop();
+  assert.match(d.title, /\(2\)/);
+  assert.equal((d.html.match(/<svg/g) || []).length, 1, 'QR jen pro platný účet');
+  assert.match(d.html, /QR nelze vytvořit/);
+  assert.match(d.html, /2026-0001/);
+  assert.match(d.html, /1\u00a0211,58\u00a0Kč/); // součet 1161,58 + 50
+  assert.ok(!d.html.includes('Neschválený'));
+  assert.ok(!JSON.stringify(env.calls.slack).includes('2000145399'));
+});
+
+test('QR dialog je jen pro schvalovatele', () => {
+  const env = loadScript(Object.assign({}, PROPS, { APPROVERS: 'hospodar@example.invalid' }),
+    () => { throw new Error(); });
+  env.ctx.showPaymentQrDialog();
+  assert.match(env.calls.dialogs.pop().alert, /jen schvalovatel/);
 });

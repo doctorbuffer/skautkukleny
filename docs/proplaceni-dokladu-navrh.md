@@ -204,12 +204,11 @@ Doporučení:
    Nahrazují stávající workflow a stav zapisují rovnou do tabulky.
    - Technicky: Slack *Interactivity* → Apps Script Web App `doPost` (`apps-script/src/WebApp.js`).
    - Postup nastavení a omezení (ověření požadavků, 3s limit odezvy) jsou v `apps-script/README.md`.
-2. **Hromadné platby do Fio** (rozhodnutí odloženo): tlačítko „Připravit platby“ nahraje
-   schválené žádosti do Fio jako připravené platební příkazy. Hospodář je pak v internetovém
-   bankovnictví potvrdí najednou jednou SMS nebo Fio podpisem.
-   - Potřebuje druhý Fio token s oprávněním zadávat příkazy.
-   - Podle dokumentace Fio API (verze 16. 10. 2025, kap. 6) banka bez dodatečné autorizace
-     oprávněnou osobou nic neodešle.
+2. **QR platby pro hospodáře** – ✅ kód hotový. Menu *Proplácení → QR platby* ukáže schválené
+   žádosti s QR kódem (SPAYD: účet, částka, VS, zpráva). QR se generuje lokálně a číslo
+   účtu nejde do Slacku. Platba s VS se pak sama spáruje přes Fio.
+   - *Hromadné platby přes Fio API* zatím nedělat (rozhodnutí 12/2026). Kdyby se k nim
+     došlo, nahrané příkazy musí podle dokumentace Fio stejně potvrdit oprávněná osoba.
 3. Číselník akcí / dotací v listu *Číselníky* a jeho synchronizace do formuláře
    (`FormApp`, skript upraví možnosti v rozbalovacím seznamu).
 4. Týdenní souhrn do Slacku: „čeká na schválení X, na proplacení Y Kč“.

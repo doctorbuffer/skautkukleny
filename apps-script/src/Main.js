@@ -7,6 +7,7 @@ function onOpen() {
   SpreadsheetApp.getUi().createMenu('Proplácení')
     .addItem('Nastavit tabulku', 'setupSheet')
     .addItem('Doplnit ID starším žádostem', 'backfillIds')
+    .addItem('QR platby (schválené žádosti)', 'showPaymentQrDialog')
     .addItem('Spárovat platby z Fio', 'syncFioPayments')
     .addSeparator()
     .addItem('Instalovat triggery', 'installTriggers')
@@ -183,7 +184,10 @@ function onStatusChanged(cfg, sheet, row, stav, kdo) {
     ikony[STAVY.ZAMITNUTO] = '⛔';
     ikony[STAVY.PROPLACENO] = '✅';
     ikony[STAVY.ZAUCTOVANO] = '📒';
-    slackPost(cfg, (ikony[stav] || 'ℹ️') + ' *' + slackEscape(stav) + '* · ' + slackEscape(info),
+    slackPost(cfg, (ikony[stav] || 'ℹ️') + ' *' + slackEscape(stav) + '* · ' + slackEscape(info) +
+      (stav === STAVY.SCHVALENO
+        ? '\n💳 K proplacení: v tabulce menu *Proplácení → QR platby* (platit s VS ' + slackEscape(req.vs) + ')'
+        : ''),
       req.slackTs);
   }
 

@@ -11,6 +11,9 @@ Skript je vázaný na tabulku „Proplacení dokladů (Odpovědi)“. Dělá toh
 - **Po kliknutí na tlačítko ve Slacku nebo ruční změně sloupce Stav:**
   - doplní, kdo a kdy žádost schválil, případně datum proplacení,
   - napíše do Slack vlákna a pošle žadateli e-mail.
+- **Menu *Proplácení → QR platby*:** dialog se všemi schválenými žádostmi. Každá má QR kód
+  (formát QR Platba / SPAYD) s účtem, částkou, VS a zprávou. Hospodář ho naskenuje
+  v mobilním bankovnictví. Dialog smí otevřít jen `APPROVERS`.
 - **Jednou za hodinu (když je nastavený `FIO_TOKEN`):** spáruje odchozí platby z Fio
   se schválenými žádostmi podle VS nebo ID ve zprávě a částky a nastaví stav *Proplaceno*.
 
@@ -25,6 +28,8 @@ Skript je vázaný na tabulku „Proplacení dokladů (Odpovědi)“. Dělá toh
 | `src/Slack.js` | `chat.postMessage`, `chat.update`, odpovědi na kliknutí. |
 | `src/WebApp.js` | `doPost` – zpracování Slack tlačítek. |
 | `src/Fio.js` | Stažení pohybů z Fio API a párování. |
+| `src/Qr.js` | Dialog s QR platbami pro hospodáře. |
+| `src/vendor/qrcode.js` | Knihovna [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 1.4.4 (MIT), beze změn. |
 
 ## Nastavení (jednorázově)
 
@@ -127,6 +132,15 @@ Nastavení:
   překreslí během pár sekund. **Ověřit na testovacím kanálu před ostrým provozem.**
 - **Starší žádosti** poslal původní skript, takže tlačítka mít nebudou. Jejich stav se
   nastavuje v tabulce.
+
+### QR platby
+
+- **Kde se QR generuje:** přímo ve skriptu. Číslo účtu se neposílá žádné cizí službě
+  ani do Slacku.
+- **Kde ho hospodář najde:** dialog je jen v tabulce. Ve Slack vlákně se po schválení objeví
+  jen připomínka „K proplacení: Proplácení → QR platby“.
+- **Když QR chybí:** číslo účtu neprošlo kontrolou nebo chybí částka. Dialog to vypíše
+  a hospodář údaje opraví v tabulce.
 
 ## Testy
 

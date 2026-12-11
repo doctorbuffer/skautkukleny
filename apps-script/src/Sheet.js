@@ -129,6 +129,7 @@ function readRequest(sheet, row) {
     poznamka: String(admin('Poznámka hospodáře') || ''),
     jmeno: get(OTAZKY.jmeno),
     email: get(OTAZKY.email),
+    ucet: get(OTAZKY.ucet),
     castka: parseAmount(get(OTAZKY.castka)),
     oddil: get(OTAZKY.oddil),
     akce: get(OTAZKY.akce),

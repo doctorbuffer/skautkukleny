@@ -162,6 +162,27 @@ function czAccountToIban(input) {
   return 'CZ' + String(check).padStart(2, '0') + bban;
 }
 
+/** Text pro SPAYD: bez diakritiky, bez hvězdiček, velkými písmeny, zkrácený. */
+function spaydText(s, max) {
+  return stripDiacritics(s).replace(/\*/g, ' ').replace(/[^\x20-\x7E]/g, '')
+    .replace(/\s+/g, ' ').trim().toUpperCase().slice(0, max);
+}
+
+/**
+ * Řetězec QR Platby (formát SPAYD 1.0, standard ČBA) pro mobilní bankovnictví.
+ * req: {ucet, castka, vs, id, jmeno}. Vrací null, když chybí platný účet
+ * nebo částka – QR by pak vedl na špatnou platbu.
+ */
+function buildSpayd(req) {
+  var iban = czAccountToIban(req.ucet);
+  if (!iban || isNaN(req.castka) || req.castka <= 0) return null;
+  var parts = ['SPD', '1.0', 'ACC:' + iban, 'AM:' + req.castka.toFixed(2), 'CC:CZK'];
+  if (req.vs && /^\d{1,10}$/.test(req.vs)) parts.push('X-VS:' + req.vs);
+  if (req.jmeno) parts.push('RN:' + spaydText(req.jmeno, 35));
+  parts.push('MSG:' + spaydText('Proplaceni ' + req.id, 60));
+  return parts.join('*');
+}
+
 /** ID žádosti ve tvaru RRRR-NNNN. */
 function formatRequestId(year, seq) {
   return year + '-' + String(seq).padStart(4, '0');
@@ -432,7 +453,7 @@ if (typeof module !== 'undefined') {
     STAVY: STAVY, SPRAVNI_SLOUPCE: SPRAVNI_SLOUPCE, OTAZKY: OTAZKY,
     normalizeHeader: normalizeHeader, findColumn: findColumn, namedValue: namedValue,
     parseAmount: parseAmount, formatCzk: formatCzk,
-    validateCzAccount: validateCzAccount, czAccountToIban: czAccountToIban,
+    validateCzAccount: validateCzAccount, czAccountToIban: czAccountToIban, buildSpayd: buildSpayd,
     formatRequestId: formatRequestId, nextSequence: nextSequence, idToVs: idToVs,
     extractDriveIds: extractDriveIds, slug: slug, attachmentName: attachmentName,
     buildSlackMessages: buildSlackMessages, sumAmountsInText: sumAmountsInText,
