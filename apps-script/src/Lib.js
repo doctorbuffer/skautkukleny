@@ -220,13 +220,14 @@ function slug(s) {
   return stripDiacritics(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
 
-/** Název přílohy: 2026-0183_vlcata_1161Kc_01.jpg */
-function attachmentName(id, oddil, amount, index, originalName) {
+/** Název přílohy: 2026-0183_jana-novakova_vlcata_1161,58Kc_01.jpg */
+function attachmentName(id, jmeno, oddil, amount, index, originalName) {
   var ext = '';
   var m = /\.([A-Za-z0-9]{1,5})$/.exec(String(originalName || ''));
   if (m) ext = '.' + m[1].toLowerCase();
   var castka = isNaN(amount) ? '' : '_' + String(amount).replace('.', ',') + 'Kc';
-  return id + '_' + (slug(oddil) || 'nezarazeno') + castka + '_' +
+  var osoba = slug(jmeno).slice(0, 40).replace(/-+$/, '');
+  return id + '_' + (osoba ? osoba + '_' : '') + (slug(oddil) || 'nezarazeno') + castka + '_' +
     String(index + 1).padStart(2, '0') + ext;
 }
 

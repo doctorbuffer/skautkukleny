@@ -89,12 +89,12 @@ function onFormSubmit(e) {
   }
 }
 
-/** Přejmenuje přílohy na <ID>_<oddíl>_<částka>Kc_NN.ext. Chyby jen loguje. */
+/** Přejmenuje přílohy na <ID>_<jméno>_<oddíl>_<částka>Kc_NN.ext. Chyby jen loguje. */
 function renameAttachments(req) {
   req.skeny.forEach(function (fileId, i) {
     try {
       var f = DriveApp.getFileById(fileId);
-      f.setName(attachmentName(req.id, req.oddil, req.castka, i, f.getName()));
+      f.setName(attachmentName(req.id, req.jmeno, req.oddil, req.castka, i, f.getName()));
     } catch (err) {
       Logger.log('Přejmenování přílohy ' + fileId + ' selhalo: ' + err);
     }

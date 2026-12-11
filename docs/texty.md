@@ -190,7 +190,7 @@ Další texty v dialogu:
 - **Popis ochrany rozsahu:** Proplácení – správní sloupce.
 
 ### T6 – Názvy příloh na Drive
-`{ID}_{oddíl bez diakritiky}_{částka}Kc_{pořadí}.{přípona}`, např. `2026-0183_vlcata_1161,58Kc_01.jpg`
+`{ID}_{jméno a příjmení}_{oddíl}_{částka}Kc_{pořadí}.{přípona}`. Jméno a oddíl jsou bez diakritiky, malými písmeny a s pomlčkami, jméno má max. 40 znaků. Příklad: `2026-0183_jana-novakova_vlcata_1161,58Kc_01.jpg`
 
 ---
 
