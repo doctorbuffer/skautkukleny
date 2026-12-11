@@ -1,0 +1,8 @@
+node_modules/
+# clasp: ID projektu a přihlašovací údaje nepatří do gitu
+.clasp.json
+.clasprc.json
+# soubory s tajnými hodnotami
+.env
+.env.*
+*.local.json

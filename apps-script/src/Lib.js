@@ -1,0 +1,327 @@
+/**
+ * Čisté funkce bez závislosti na Google službách.
+ * Běží v Apps Scriptu (globální scope) i v Node.js (testy v /tests).
+ */
+
+/** Statusy žádosti v pořadí workflow. */
+var STAVY = {
+  PODANO: 'Podáno',
+  SCHVALENO: 'Schváleno',
+  VRACENO: 'Vráceno k doplnění',
+  ZAMITNUTO: 'Zamítnuto',
+  PROPLACENO: 'Proplaceno',
+  ZAUCTOVANO: 'Zaúčtováno'
+};
+
+/** Sloupce, které skript přidává za odpovědi formuláře. */
+var SPRAVNI_SLOUPCE = [
+  'ID',
+  'Stav',
+  'Schválil',
+  'Schváleno dne',
+  'Proplaceno dne',
+  'VS',
+  'Fio ID pohybu',
+  'Slack ts',
+  'Poznámka hospodáře'
+];
+
+/**
+ * Otázky formuláře. Hledají se podle názvu (bez ohledu na velikost písmen,
+ * diakritiku a mezery na okrajích), ne podle pořadí. Více aliasů = tolerance
+ * ke starším názvům otázek.
+ */
+var OTAZKY = {
+  casovaZnacka: ['Časová značka', 'Timestamp'],
+  email: ['E-mailová adresa', 'Email Address'],
+  jmeno: ['Jméno a Příjmení', 'Jméno a příjmení'],
+  ucet: ['Číslo účtu'],
+  doklady: ['Doklady'],
+  castka: ['Celkem žádám o proplacení'],
+  skeny: ['Doklady (čitelný sken/fotka)'],
+  oddil: ['Oddíl', 'Účel', 'Oddíl (případně napiš "středisko")'],
+  akce: ['Akce / dotace', 'Akce']
+};
+
+function stripDiacritics(s) {
+  return String(s).normalize('NFD').replace(/[̀-ͯ]/g, '');
+}
+
+function normalizeHeader(s) {
+  return stripDiacritics(s == null ? '' : s).trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+/**
+ * Najde index sloupce podle aliasů. Aliasy se zkouší v pořadí, takže
+ * první alias má přednost. Vrací -1, když sloupec chybí.
+ */
+function findColumn(headers, aliases) {
+  var norm = headers.map(normalizeHeader);
+  for (var a = 0; a < aliases.length; a++) {
+    var idx = norm.indexOf(normalizeHeader(aliases[a]));
+    if (idx !== -1) return idx;
+  }
+  return -1;
+}
+
+/** Vrátí první neprázdnou hodnotu z e.namedValues pro dané aliasy. */
+function namedValue(namedValues, aliases) {
+  var keys = Object.keys(namedValues || {});
+  for (var a = 0; a < aliases.length; a++) {
+    var want = normalizeHeader(aliases[a]);
+    for (var k = 0; k < keys.length; k++) {
+      if (normalizeHeader(keys[k]) === want) {
+        var v = namedValues[keys[k]];
+        v = Array.isArray(v) ? v.join(', ') : v;
+        if (v != null && String(v).trim() !== '') return String(v).trim();
+      }
+    }
+  }
+  return '';
+}
+
+/**
+ * Převede částku zadanou člověkem na číslo.
+ * "1 161,58 Kč" -> 1161.58, "1161.58" -> 1161.58, "3 933,76" -> 3933.76,
+ * "1.234,50" -> 1234.5. Vrací NaN, když to nejde.
+ */
+function parseAmount(input) {
+  if (typeof input === 'number') return input;
+  var s = String(input == null ? '' : input)
+    .replace(/kč|czk|,-|\.-/gi, '')
+    .replace(/[\s ]/g, '');
+  if (s === '') return NaN;
+  var lastComma = s.lastIndexOf(',');
+  var lastDot = s.lastIndexOf('.');
+  if (lastComma !== -1 && lastDot !== -1) {
+    // Oddělovač desetin je ten poslední, druhý jsou tisíce.
+    if (lastComma > lastDot) s = s.replace(/\./g, '').replace(',', '.');
+    else s = s.replace(/,/g, '');
+  } else if (lastComma !== -1) {
+    s = s.replace(',', '.');
+  }
+  if (!/^-?\d+(\.\d+)?$/.test(s)) return NaN;
+  return Math.round(parseFloat(s) * 100) / 100;
+}
+
+function formatCzk(n) {
+  var fixed = (Math.round(n * 100) / 100).toFixed(2).replace(/\.00$/, '');
+  var parts = fixed.split('.');
+  parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  return parts.join(',') + ' Kč';
+}
+
+function mod11Ok(digits, weights) {
+  var padded = digits.padStart(weights.length, '0');
+  var sum = 0;
+  for (var i = 0; i < weights.length; i++) sum += Number(padded[i]) * weights[i];
+  return sum % 11 === 0;
+}
+
+/**
+ * Ověří české číslo účtu "předčíslí-číslo/kód banky" (předčíslí volitelné)
+ * včetně kontroly modulo 11 dle vyhlášky ČNB č. 169/2011 Sb.
+ */
+function validateCzAccount(input) {
+  var s = String(input == null ? '' : input).replace(/\s/g, '');
+  var m = /^(?:(\d{1,6})-)?(\d{2,10})\/(\d{4})$/.exec(s);
+  if (!m) return { ok: false, reason: 'Formát má být [předčíslí-]číslo/kód banky' };
+  var prefix = m[1] || '';
+  var number = m[2];
+  var bank = m[3];
+  if (prefix && !mod11Ok(prefix, [10, 5, 8, 4, 2, 1])) {
+    return { ok: false, reason: 'Předčíslí neprošlo kontrolou modulo 11' };
+  }
+  if (!mod11Ok(number, [6, 3, 7, 9, 10, 5, 8, 4, 2, 1])) {
+    return { ok: false, reason: 'Číslo účtu neprošlo kontrolou modulo 11' };
+  }
+  if (/^0+$/.test(number)) return { ok: false, reason: 'Číslo účtu nesmí být nulové' };
+  return {
+    ok: true,
+    prefix: prefix,
+    number: number,
+    bank: bank,
+    normalized: (prefix ? prefix + '-' : '') + number + '/' + bank
+  };
+}
+
+/** Big-int modulo 97 nad řetězcem číslic (pro IBAN). */
+function mod97(digits) {
+  var r = 0;
+  for (var i = 0; i < digits.length; i++) r = (r * 10 + Number(digits[i])) % 97;
+  return r;
+}
+
+/** Převede platné české číslo účtu na IBAN (CZkk BBBB PPPPPP NNNNNNNNNN). */
+function czAccountToIban(input) {
+  var acc = validateCzAccount(input);
+  if (!acc.ok) return null;
+  var bban = acc.bank + acc.prefix.padStart(6, '0') + acc.number.padStart(10, '0');
+  // "CZ" -> 12 35, kontrolní číslice 00.
+  var check = 98 - mod97(bban + '123500');
+  return 'CZ' + String(check).padStart(2, '0') + bban;
+}
+
+/** ID žádosti ve tvaru RRRR-NNNN. */
+function formatRequestId(year, seq) {
+  return year + '-' + String(seq).padStart(4, '0');
+}
+
+/** Další pořadové číslo v daném roce podle existujících ID. */
+function nextSequence(existingIds, year) {
+  var max = 0;
+  var prefix = year + '-';
+  existingIds.forEach(function (id) {
+    id = String(id || '');
+    if (id.indexOf(prefix) === 0) {
+      var n = parseInt(id.slice(prefix.length), 10);
+      if (n > max) max = n;
+    }
+  });
+  return max + 1;
+}
+
+/** Variabilní symbol z ID: "2026-0183" -> "20260183". */
+function idToVs(id) {
+  return String(id).replace(/\D/g, '');
+}
+
+/** Vytáhne Drive ID souborů z hodnoty uploadu ve formuláři. */
+function extractDriveIds(value) {
+  var ids = [];
+  var re = /[?&]id=([A-Za-z0-9_-]{10,})/g;
+  var m;
+  while ((m = re.exec(String(value || ''))) !== null) ids.push(m[1]);
+  return ids;
+}
+
+function slug(s) {
+  return stripDiacritics(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
+/** Název přílohy: 2026-0183_vlcata_1161Kc_01.jpg */
+function attachmentName(id, oddil, amount, index, originalName) {
+  var ext = '';
+  var m = /\.([A-Za-z0-9]{1,5})$/.exec(String(originalName || ''));
+  if (m) ext = '.' + m[1].toLowerCase();
+  var castka = isNaN(amount) ? '' : '_' + String(amount).replace('.', ',') + 'Kc';
+  return id + '_' + (slug(oddil) || 'nezarazeno') + castka + '_' +
+    String(index + 1).padStart(2, '0') + ext;
+}
+
+/** Escapování pro Slack mrkdwn. */
+function slackEscape(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/**
+ * Sestaví Slack zprávy. Záměrně BEZ osobních údajů: žádné číslo účtu,
+ * e-mail, datum narození ani adresa.
+ * req: {id, jmeno, castka, oddil, akce, doklady, pocetSkenu, rowUrl, castkaNesedi}
+ */
+function buildSlackMessages(req) {
+  var castka = isNaN(req.castka) ? '(neplatná částka)' : formatCzk(req.castka);
+  var main = '🧾 *' + slackEscape(req.id) + '* · ' + slackEscape(req.jmeno) +
+    ' žádá o proplacení *' + castka + '*' +
+    ' · ' + slackEscape(req.oddil || 'oddíl neuveden') +
+    (req.akce ? ' · ' + slackEscape(req.akce) : '');
+  var lines = [];
+  if (req.doklady) lines.push('*Doklady:*\n' + slackEscape(req.doklady));
+  lines.push('*Počet příloh:* ' + (req.pocetSkenu || 0));
+  if (req.varovani && req.varovani.length) {
+    lines.push('⚠️ ' + req.varovani.map(slackEscape).join('\n⚠️ '));
+  }
+  if (req.rowUrl) lines.push('<' + req.rowUrl + '|Otevřít žádost v tabulce>');
+  return { main: main, thread: lines.join('\n') };
+}
+
+/**
+ * Zkontroluje, zda součet částek v textu dokladů odpovídá celkové částce.
+ * Bere čísla, za kterými následuje "Kč" / ",-" nebo která stojí na konci řádku.
+ * Vrací null, když v textu žádné částky nejsou (nelze ověřit).
+ */
+function sumAmountsInText(text) {
+  var lines = String(text || '').split(/\n/);
+  var re = /(\d[\d\s ]*(?:[.,]\d{1,2})?)\s*(?:kč|czk|,-|\.-)/gi;
+  var sum = 0;
+  var found = false;
+  lines.forEach(function (line) {
+    var m;
+    var lineFound = false;
+    re.lastIndex = 0;
+    while ((m = re.exec(line)) !== null) {
+      var v = parseAmount(m[1]);
+      if (!isNaN(v)) { sum += v; found = true; lineFound = true; }
+    }
+    if (!lineFound) {
+      var tail = /(?:^|[\s-–:])(\d{1,3}(?:[  ]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*$/.exec(line);
+      if (tail) {
+        var t = parseAmount(tail[1]);
+        if (!isNaN(t)) { sum += t; found = true; }
+      }
+    }
+  });
+  return found ? Math.round(sum * 100) / 100 : null;
+}
+
+/**
+ * Převede odpověď Fio API (transactions.json) na jednoduché objekty.
+ * Sloupce dle dokumentace Fio API Bankovnictví:
+ * column0 datum, column1 objem, column2 protiúčet, column3 kód banky,
+ * column5 VS, column7 uživatelská identifikace, column16 zpráva pro příjemce,
+ * column22 ID pohybu.
+ */
+function parseFioTransactions(json) {
+  var list = (((json || {}).accountStatement || {}).transactionList || {}).transaction || [];
+  return list.map(function (t) {
+    var v = function (col) { return t[col] ? t[col].value : null; };
+    return {
+      id: v('column22') != null ? String(v('column22')) : '',
+      date: v('column0') ? String(v('column0')).slice(0, 10) : '',
+      amount: Number(v('column1')),
+      counterAccount: v('column2') ? String(v('column2')) : '',
+      bankCode: v('column3') ? String(v('column3')) : '',
+      vs: v('column5') ? String(v('column5')) : '',
+      message: [v('column16'), v('column7')].filter(Boolean).join(' ')
+    };
+  });
+}
+
+/**
+ * Spáruje odchozí platby s neproplacenými žádostmi.
+ * Shoda = odchozí platba (záporná částka) se stejnou absolutní hodnotou
+ * a s VS rovným VS žádosti (nebo s ID žádosti ve zprávě).
+ * requests: [{row, id, vs, castka}]; vrací [{row, id, txId, date}]
+ */
+function matchPayments(requests, transactions) {
+  var used = {};
+  var out = [];
+  requests.forEach(function (r) {
+    for (var i = 0; i < transactions.length; i++) {
+      var t = transactions[i];
+      if (used[t.id] || !(t.amount < 0)) continue;
+      if (Math.abs(Math.abs(t.amount) - r.castka) > 0.005) continue;
+      var vsMatch = r.vs && t.vs && t.vs.replace(/^0+/, '') === String(r.vs).replace(/^0+/, '');
+      var msgMatch = r.id && t.message && t.message.indexOf(r.id) !== -1;
+      if (vsMatch || msgMatch) {
+        used[t.id] = true;
+        out.push({ row: r.row, id: r.id, txId: t.id, date: t.date });
+        break;
+      }
+    }
+  });
+  return out;
+}
+
+if (typeof module !== 'undefined') {
+  module.exports = {
+    STAVY: STAVY, SPRAVNI_SLOUPCE: SPRAVNI_SLOUPCE, OTAZKY: OTAZKY,
+    normalizeHeader: normalizeHeader, findColumn: findColumn, namedValue: namedValue,
+    parseAmount: parseAmount, formatCzk: formatCzk,
+    validateCzAccount: validateCzAccount, czAccountToIban: czAccountToIban,
+    formatRequestId: formatRequestId, nextSequence: nextSequence, idToVs: idToVs,
+    extractDriveIds: extractDriveIds, slug: slug, attachmentName: attachmentName,
+    buildSlackMessages: buildSlackMessages, sumAmountsInText: sumAmountsInText,
+    parseFioTransactions: parseFioTransactions, matchPayments: matchPayments
+  };
+}

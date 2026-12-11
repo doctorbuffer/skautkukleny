@@ -1,0 +1,8 @@
+{
+  "name": "skautkukleny",
+  "private": true,
+  "description": "Skripty střediska Kukleny – proplácení dokladů (Google Apps Script)",
+  "scripts": {
+    "test": "node --test"
+  }
+}

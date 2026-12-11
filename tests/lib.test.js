@@ -1,0 +1,116 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const L = require('../apps-script/src/Lib.js');
+
+test('parseAmount zvládá české i anglické zápisy', () => {
+  assert.equal(L.parseAmount('1161.58'), 1161.58);
+  assert.equal(L.parseAmount('1 161,58 Kč'), 1161.58);
+  assert.equal(L.parseAmount('3 933,76'), 3933.76);
+  assert.equal(L.parseAmount('1.234,50'), 1234.5);
+  assert.equal(L.parseAmount('1,234.50'), 1234.5);
+  assert.equal(L.parseAmount('510,-'), 510);
+  assert.equal(L.parseAmount(79.9), 79.9);
+  assert.ok(Number.isNaN(L.parseAmount('nic')));
+  assert.ok(Number.isNaN(L.parseAmount('')));
+});
+
+test('formatCzk', () => {
+  assert.equal(L.formatCzk(1161.58), '1 161,58 Kč');
+  assert.equal(L.formatCzk(19079), '19 079 Kč');
+});
+
+test('validateCzAccount kontroluje formát a modulo 11', () => {
+  assert.equal(L.validateCzAccount('19-2000145399/0800').ok, true);
+  assert.equal(L.validateCzAccount(' 19 / 0800 ').ok, true);
+  assert.equal(L.validateCzAccount('2000145399/0800').normalized, '2000145399/0800');
+  assert.equal(L.validateCzAccount('2000145398/0800').ok, false); // překlep
+  assert.equal(L.validateCzAccount('18-2000145399/0800').ok, false); // špatné předčíslí
+  assert.equal(L.validateCzAccount('2000145399').ok, false); // chybí kód banky
+  assert.equal(L.validateCzAccount('aadfmlaksdmflaksmdf').ok, false);
+});
+
+test('czAccountToIban (příklad ČNB)', () => {
+  assert.equal(L.czAccountToIban('19-2000145399/0800'), 'CZ6508000000192000145399');
+  assert.equal(L.czAccountToIban('neplatne'), null);
+});
+
+test('ID žádosti, pořadí a VS', () => {
+  assert.equal(L.formatRequestId(2026, 7), '2026-0007');
+  assert.equal(L.nextSequence(['2026-0001', '2025-0040', '', '2026-0012'], 2026), 13);
+  assert.equal(L.nextSequence([], 2027), 1);
+  assert.equal(L.idToVs('2026-0183'), '20260183');
+});
+
+test('findColumn a namedValue tolerují mezery, diakritiku a aliasy', () => {
+  const headers = ['Časová značka', 'Jméno a Příjmení ', 'Číslo účtu ', 'Účel'];
+  assert.equal(L.findColumn(headers, L.OTAZKY.jmeno), 1);
+  assert.equal(L.findColumn(headers, L.OTAZKY.ucet), 2);
+  assert.equal(L.findColumn(headers, L.OTAZKY.oddil), 3);
+  assert.equal(L.findColumn(headers, L.OTAZKY.akce), -1);
+  const nv = { 'Jméno a Příjmení ': ['Jana Testová'], 'Oddíl': [''], 'Účel': ['Vlčata'] };
+  assert.equal(L.namedValue(nv, L.OTAZKY.jmeno), 'Jana Testová');
+  assert.equal(L.namedValue(nv, L.OTAZKY.oddil), 'Vlčata'); // prázdný alias přeskočí
+});
+
+test('extractDriveIds a attachmentName', () => {
+  const v = 'https://drive.google.com/open?id=1AbCdEfGhIjKlMn, https://drive.google.com/open?id=1ZyXwVuTsRqPoN';
+  assert.deepEqual(L.extractDriveIds(v), ['1AbCdEfGhIjKlMn', '1ZyXwVuTsRqPoN']);
+  assert.equal(L.attachmentName('2026-0183', 'Vlčata', 1161.58, 0, 'IMG_1234.JPG'),
+    '2026-0183_vlcata_1161,58Kc_01.jpg');
+  assert.equal(L.attachmentName('2026-0001', '', NaN, 9, 'scan'), '2026-0001_nezarazeno_10');
+});
+
+test('Slack zprávy neobsahují osobní údaje', () => {
+  const m = L.buildSlackMessages({
+    id: '2026-0001', jmeno: 'Jana Testová', castka: 1200, oddil: 'Skauti', akce: 'Podzimky 2026',
+    doklady: 'Látka <na kostýmy> 1200 Kč', pocetSkenu: 1, rowUrl: 'https://example.invalid/x',
+    varovani: ['Test'],
+    // pole, která se do Slacku dostat nesmí:
+    ucet: '19-2000145399/0800', email: 'jana@example.invalid'
+  });
+  const all = m.main + m.thread;
+  assert.ok(m.main.includes('2026-0001'));
+  assert.ok(m.main.includes('1 200 Kč'));
+  assert.ok(all.includes('&lt;na kostýmy&gt;'));
+  assert.ok(!all.includes('2000145399'));
+  assert.ok(!all.includes('@example.invalid'));
+});
+
+test('sumAmountsInText', () => {
+  assert.equal(L.sumAmountsInText('Jídlo 609,48\nJídlo 492,30\nJídlo 59,80'), 1161.58);
+  assert.equal(L.sumAmountsInText('barva na textil 120 kč\nbílá textílie 285kč'), 405);
+  assert.equal(L.sumAmountsInText('Podzimky nákup jídla 3 933,76'), 3933.76);
+  assert.equal(L.sumAmountsInText('Faktura 1 - 3000 Kč - záloha\nFaktura 2 - 6000 Kč'), 9000);
+  assert.equal(L.sumAmountsInText('Lékárnička - doplnění'), null);
+});
+
+test('parseFioTransactions + matchPayments', () => {
+  const json = {
+    accountStatement: {
+      transactionList: {
+        transaction: [
+          { column0: { value: '2026-12-01+0100' }, column1: { value: -1161.58 },
+            column5: { value: '20260183' }, column22: { value: 111 } },
+          { column0: { value: '2026-12-02+0100' }, column1: { value: -500 },
+            column16: { value: 'Proplaceni 2026-0184' }, column22: { value: 112 } },
+          { column0: { value: '2026-12-03+0100' }, column1: { value: 500 },
+            column5: { value: '20260185' }, column22: { value: 113 } } // příchozí – ignorovat
+        ]
+      }
+    }
+  };
+  const tx = L.parseFioTransactions(json);
+  assert.equal(tx.length, 3);
+  assert.equal(tx[0].date, '2026-12-01');
+  const reqs = [
+    { row: 5, id: '2026-0183', vs: '20260183', castka: 1161.58 },
+    { row: 6, id: '2026-0184', vs: '20260184', castka: 500 },
+    { row: 7, id: '2026-0185', vs: '20260185', castka: 500 },
+    { row: 8, id: '2026-0186', vs: '20260186', castka: 1161.58 } // stejná částka, jiný VS
+  ];
+  assert.deepEqual(L.matchPayments(reqs, tx), [
+    { row: 5, id: '2026-0183', txId: '111', date: '2026-12-01' },
+    { row: 6, id: '2026-0184', txId: '112', date: '2026-12-02' }
+  ]);
+  assert.deepEqual(L.parseFioTransactions({}), []);
+});
