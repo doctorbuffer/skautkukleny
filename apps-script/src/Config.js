@@ -35,7 +35,7 @@ function getConfig() {
     slackThreadDelayMs: p.SLACK_THREAD_DELAY_MS ? Number(p.SLACK_THREAD_DELAY_MS) : 0,
     slackVerificationToken: p.SLACK_VERIFICATION_TOKEN || '',
     slackTeamId: p.SLACK_TEAM_ID || '',
-    slackApproverIds: list(p.SLACK_APPROVER_IDS),
+    slackApproverIds: normalizeSlackIds(p.SLACK_APPROVER_IDS),
     adminEmail: p.ADMIN_EMAIL || '',
     approvers: list(p.APPROVERS),
     fioToken: p.FIO_TOKEN || '',

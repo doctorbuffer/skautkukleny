@@ -27,9 +27,14 @@ function doPost(e) {
     approverIds: cfg.slackApproverIds
   });
   if (!act.ok) {
-    Logger.log('Odmítnutá Slack interakce: ' + act.reason);
+    Logger.log('Odmítnutá Slack interakce: ' + act.reason +
+      (act.userId ? ' (kliknul ' + act.userId + ', schvalovatelů v nastavení: ' +
+        cfg.slackApproverIds.length + ')' : ''));
     // Ephemeral odpověď jen pro ověřený požadavek, kde kliká někdo bez oprávnění.
-    if (act.userId && act.responseUrl) slackEphemeral(act.responseUrl, '🙅 ' + act.reason);
+    // Slack ID není tajné a pomůže správci doplnit SLACK_APPROVER_IDS.
+    if (act.userId && act.responseUrl) {
+      slackEphemeral(act.responseUrl, '🙅 ' + act.reason + ' (tvoje Slack ID: ' + act.userId + ')');
+    }
     return ok;
   }
 

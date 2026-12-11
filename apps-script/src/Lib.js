@@ -329,6 +329,16 @@ function buildRequestBlocks(req, stav, stavInfo) {
 }
 
 /**
+ * Seznam Slack ID z nastavení: oddělovače čárka, středník i mezera; odstraní
+ * uvozovky, @, neviditelné znaky apod. "U01AB, 'u02cd'" -> ["U01AB", "U02CD"].
+ */
+function normalizeSlackIds(value) {
+  return String(value == null ? '' : value).split(/[,;\s]+/)
+    .map(function (s) { return s.toUpperCase().replace(/[^A-Z0-9]/g, ''); })
+    .filter(function (s) { return s.length > 0; });
+}
+
+/**
  * Ověří a rozebere kliknutí na tlačítko (payload typu block_actions).
  * Apps Script v doPost nevidí HTTP hlavičky, takže nejde ověřit podpis
  * X-Slack-Signature. Místo toho kontrolujeme: verification token aplikace,
@@ -459,6 +469,7 @@ if (typeof module !== 'undefined') {
     buildSlackMessages: buildSlackMessages, sumAmountsInText: sumAmountsInText,
     SLACK_AKCE: SLACK_AKCE, actionsForState: actionsForState,
     buildRequestBlocks: buildRequestBlocks, parseSlackInteraction: parseSlackInteraction,
+    normalizeSlackIds: normalizeSlackIds,
     parseFioTransactions: parseFioTransactions, matchPayments: matchPayments
   };
 }

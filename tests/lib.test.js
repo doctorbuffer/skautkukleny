@@ -170,3 +170,10 @@ test('buildSpayd – QR platba', () => {
   assert.equal(L.buildSpayd({ ucet: '19/0800', castka: NaN, id: 'x' }), null);
   assert.equal(L.buildSpayd({ ucet: '19/0800', castka: 0, id: 'x' }), null);
 });
+
+test('normalizeSlackIds toleruje uvozovky, @, mezery a neviditelné znaky', () => {
+  assert.deepEqual(L.normalizeSlackIds('U01AB, "u02cd";@U03EF​  U04GH'),
+    ['U01AB', 'U02CD', 'U03EF', 'U04GH']);
+  assert.deepEqual(L.normalizeSlackIds(''), []);
+  assert.deepEqual(L.normalizeSlackIds(undefined), []);
+});

@@ -151,7 +151,7 @@ test('celý tok: formulář → schválení tlačítkem → spárování z Fio',
   // Někdo bez oprávnění – nic se nezmění.
   click(env, 'schvalit', '2026-0001', 'U9');
   assert.equal(r()[col(env, 'Stav')], 'Podáno');
-  assert.match(env.calls.ephemeral.pop(), /schvalovat jen/);
+  assert.match(env.calls.ephemeral.pop(), /schvalovat jen.*tvoje Slack ID: U9/);
 
   // Schvalovatel schválí.
   env.calls.slack.length = 0;
