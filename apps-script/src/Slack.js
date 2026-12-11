@@ -1,14 +1,22 @@
-/** Minimální klient pro Slack Web API. Bot potřebuje jen scope chat:write. */
+/**
+ * Minimální klient pro Slack Web API.
+ * Scopes bota: chat:write (zprávy), files:write (QR obrázek ve vlákně).
+ */
 
-function slackApi(cfg, method, payload) {
+function slackApi(cfg, method, payload, asForm) {
   requireConfig(cfg, ['slackToken']);
-  var res = UrlFetchApp.fetch('https://slack.com/api/' + method, {
+  var opts = {
     method: 'post',
-    contentType: 'application/json; charset=utf-8',
     headers: { Authorization: 'Bearer ' + cfg.slackToken },
-    payload: JSON.stringify(payload),
     muteHttpExceptions: true
-  });
+  };
+  if (asForm) {
+    opts.payload = payload; // application/x-www-form-urlencoded
+  } else {
+    opts.contentType = 'application/json; charset=utf-8';
+    opts.payload = JSON.stringify(payload);
+  }
+  var res = UrlFetchApp.fetch('https://slack.com/api/' + method, opts);
   var body = {};
   try { body = JSON.parse(res.getContentText()); } catch (err) { /* níže */ }
   if (res.getResponseCode() !== 200 || !body.ok) {
@@ -42,4 +50,25 @@ function slackEphemeral(responseUrl, text) {
     payload: JSON.stringify({ response_type: 'ephemeral', replace_original: false, text: text }),
     muteHttpExceptions: true
   });
+}
+
+/**
+ * Nahraje soubor do vlákna (files.getUploadURLExternal → upload →
+ * files.completeUploadExternal). Vyžaduje scope files:write.
+ */
+function slackUploadToThread(cfg, blob, title, threadTs, comment) {
+  requireConfig(cfg, ['slackChannelId']);
+  var bytes = blob.getBytes();
+  var up = slackApi(cfg, 'files.getUploadURLExternal',
+    { filename: blob.getName(), length: String(bytes.length) }, true);
+  var res = UrlFetchApp.fetch(up.upload_url, { method: 'post', payload: blob, muteHttpExceptions: true });
+  if (res.getResponseCode() !== 200) {
+    throw new Error('Slack upload selhal: HTTP ' + res.getResponseCode());
+  }
+  slackApi(cfg, 'files.completeUploadExternal', {
+    files: JSON.stringify([{ id: up.file_id, title: title }]),
+    channel_id: cfg.slackChannelId,
+    thread_ts: threadTs,
+    initial_comment: comment
+  }, true);
 }

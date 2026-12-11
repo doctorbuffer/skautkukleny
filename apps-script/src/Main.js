@@ -61,39 +61,27 @@ function onFormSubmit(e) {
 
     var req = {
       id: id,
+      vs: idToVs(id),
       jmeno: namedValue(nv, OTAZKY.jmeno),
       email: namedValue(nv, OTAZKY.email),
+      ucet: namedValue(nv, OTAZKY.ucet),
       castka: parseAmount(namedValue(nv, OTAZKY.castka)),
       oddil: namedValue(nv, OTAZKY.oddil),
       akce: namedValue(nv, OTAZKY.akce),
       doklady: namedValue(nv, OTAZKY.doklady),
       skeny: extractDriveIds(namedValue(nv, OTAZKY.skeny)),
-      rowUrl: rowUrl(sheet, row),
-      varovani: []
+      rowUrl: rowUrl(sheet, row)
     };
     req.pocetSkenu = req.skeny.length;
-
-    // Kontroly – výsledky jdou jen jako varování do vlákna, žádost se přijme vždy.
-    if (isNaN(req.castka)) req.varovani.push('Celkovou částku nejde přečíst jako číslo.');
-    var soucet = sumAmountsInText(req.doklady);
-    if (soucet !== null && !isNaN(req.castka) && Math.abs(soucet - req.castka) > 1) {
-      req.varovani.push('Součet položek v popisu (' + formatCzk(soucet) +
-        ') nesedí s celkovou částkou (' + formatCzk(req.castka) + ').');
-    }
-    if (!validateCzAccount(namedValue(nv, OTAZKY.ucet)).ok) {
-      req.varovani.push('Číslo účtu neprošlo kontrolou – ověřte v tabulce.');
-    }
-    if (!req.pocetSkenu) req.varovani.push('Žádost nemá přiložený doklad.');
+    req.varovani = computeWarnings(req);
 
     if (cfg.renameAttachments) renameAttachments(req);
 
-    req.vs = idToVs(id);
-    var msgs = buildSlackMessages(req);
+    // Jedna zpráva se vším (souhrn, doklady, varování, tlačítka). Vlákno slouží
+    // jen pro změny stavu a QR platbu.
     var main = buildRequestBlocks(req, STAVY.PODANO, '');
     var ts = slackPost(cfg, main.text, null, main.blocks);
     sheet.getRange(row, cols['Slack ts']).setValue("'" + ts);
-    if (cfg.slackThreadDelayMs > 0) Utilities.sleep(cfg.slackThreadDelayMs);
-    slackPost(cfg, msgs.thread, ts);
 
     if (cfg.sendConfirmationEmail && req.email) sendConfirmationEmail(req);
   } catch (err) {
@@ -185,10 +173,19 @@ function onStatusChanged(cfg, sheet, row, stav, kdo) {
     ikony[STAVY.PROPLACENO] = '✅';
     ikony[STAVY.ZAUCTOVANO] = '📒';
     slackPost(cfg, (ikony[stav] || 'ℹ️') + ' *' + slackEscape(stav) + '* · ' + slackEscape(info) +
-      (stav === STAVY.SCHVALENO
+      (stav === STAVY.SCHVALENO && !cfg.slackPostQr
         ? '\n💳 K proplacení: v tabulce menu *Proplácení → QR platby* (platit s VS ' + slackEscape(req.vs) + ')'
         : ''),
       req.slackTs);
+    if (stav === STAVY.SCHVALENO && cfg.slackPostQr) {
+      try {
+        postQrToSlack(cfg, req);
+      } catch (err) {
+        Logger.log('QR do Slacku selhal (' + req.id + '): ' + err);
+        slackPost(cfg, '⚠️ QR platbu se nepodařilo nahrát (' + slackEscape(String(err.message || err)) +
+          '). Najdete ji v tabulce: *Proplácení → QR platby*.', req.slackTs);
+      }
+    }
   }
 
   var notifikovat = [STAVY.SCHVALENO, STAVY.VRACENO, STAVY.ZAMITNUTO, STAVY.PROPLACENO];

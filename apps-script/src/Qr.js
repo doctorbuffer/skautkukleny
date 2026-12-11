@@ -4,14 +4,19 @@
  * naskenuje v mobilním bankovnictví. Po odeslání platby s VS se žádost
  * sama označí jako proplacená (párování z Fio), případně tlačítkem ve Slacku.
  *
- * QR se generuje lokálně (src/vendor/qrcode.js), číslo účtu neopouští Google
- * a nikdy se neposílá do Slacku.
+ * QR se generuje lokálně (src/vendor/qrcode.js), číslo účtu se neposílá žádné
+ * cizí QR službě. Po schválení se QR navíc nahraje do Slack vlákna žádosti
+ * (vypnout: SLACK_POST_QR=false) – QR obsahuje číslo účtu, kanál má být soukromý.
  */
 function showPaymentQrDialog() {
   var cfg = getConfig();
-  var me = Session.getActiveUser().getEmail();
-  if (cfg.approvers.length && cfg.approvers.indexOf(me) === -1) {
-    SpreadsheetApp.getUi().alert('QR platby může zobrazit jen schvalovatel (APPROVERS).');
+  var me = currentUserEmail();
+  var approvers = cfg.approvers.map(function (a) { return a.toLowerCase(); });
+  if (approvers.length && approvers.indexOf(me) === -1) {
+    SpreadsheetApp.getUi().alert('QR platby může zobrazit jen schvalovatel (vlastnost APPROVERS).\n\n' +
+      (me ? 'Skript vás vidí jako: ' + me + '. Doplňte tento e-mail do APPROVERS.'
+        : 'Skript nezjistil váš e-mail. Bývá to tím, že jste v prohlížeči přihlášeni k více ' +
+          'Google účtům – otevřete tabulku v anonymním okně jen s jedním účtem.'));
     return;
   }
   var sheet = getResponsesSheet(cfg);
@@ -22,6 +27,42 @@ function showPaymentQrDialog() {
   }
   var html = HtmlService.createHtmlOutput(buildQrDialogHtml(items)).setWidth(760).setHeight(640);
   SpreadsheetApp.getUi().showModalDialog(html, 'QR platby – schválené žádosti (' + items.length + ')');
+}
+
+/** E-mail uživatele, který spustil akci z menu (malými písmeny, nebo ''). */
+function currentUserEmail() {
+  var email = '';
+  try { email = Session.getActiveUser().getEmail(); } catch (err) { /* níže */ }
+  if (!email) {
+    // Při spuštění z menu běží skript pod tím, kdo klikl.
+    try { email = Session.getEffectiveUser().getEmail(); } catch (err) { /* nic */ }
+  }
+  return String(email || '').trim().toLowerCase();
+}
+
+/** QR jako GIF obrázek (Blob) – pro nahrání do Slacku. */
+function qrGifBlob(text, name) {
+  var qr = qrcode(0, 'M');
+  qr.addData(text);
+  qr.make();
+  var dataUrl = qr.createDataURL(8, 4);
+  var b64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+  return Utilities.newBlob(Utilities.base64Decode(b64), 'image/gif', name);
+}
+
+/** Po schválení: QR platba jako obrázek do vlákna žádosti. */
+function postQrToSlack(cfg, req) {
+  var spayd = buildSpayd(req);
+  if (!spayd) {
+    slackPost(cfg, '⚠️ QR platbu nejde vytvořit – číslo účtu nebo částka neprošly kontrolou. ' +
+      '<' + req.rowUrl + '|Opravte je v tabulce>.', req.slackTs);
+    return;
+  }
+  slackUploadToThread(cfg, qrGifBlob(spayd, 'qr-platba-' + req.id + '.gif'),
+    'QR platba ' + req.id, req.slackTs,
+    '💳 *QR platba* k žádosti ' + req.id + ' · ' + formatCzk(req.castka) + ' · VS ' + req.vs +
+    ' · příjemce ' + slackEscape(req.jmeno) + '\nNaskenujte v bankovní aplikaci. Po odeslání platby se žádost ' +
+    'do hodiny sama označí jako proplacená.');
 }
 
 function htmlEscape(s) {

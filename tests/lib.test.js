@@ -68,7 +68,7 @@ test('Slack zprávy neobsahují osobní údaje', () => {
     // pole, která se do Slacku dostat nesmí:
     ucet: '19-2000145399/0800', email: 'jana@example.invalid'
   });
-  const all = m.main + m.thread;
+  const all = m.main + m.details;
   assert.ok(m.main.includes('2026-0001'));
   assert.ok(m.main.includes('1 200 Kč'));
   assert.ok(all.includes('&lt;na kostýmy&gt;'));

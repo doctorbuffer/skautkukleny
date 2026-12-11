@@ -204,9 +204,10 @@ Doporučení:
    Nahrazují stávající workflow a stav zapisují rovnou do tabulky.
    - Technicky: Slack *Interactivity* → Apps Script Web App `doPost` (`apps-script/src/WebApp.js`).
    - Postup nastavení a omezení (ověření požadavků, 3s limit odezvy) jsou v `apps-script/README.md`.
-2. **QR platby pro hospodáře** – ✅ kód hotový. Menu *Proplácení → QR platby* ukáže schválené
-   žádosti s QR kódem (SPAYD: účet, částka, VS, zpráva). QR se generuje lokálně a číslo
-   účtu nejde do Slacku. Platba s VS se pak sama spáruje přes Fio.
+2. **QR platby pro hospodáře** – ✅ kód hotový. QR kód (SPAYD: účet, částka, VS, zpráva) se po
+   schválení nahraje do Slack vlákna žádosti. Najdete ho i v tabulce v menu *Proplácení → QR platby*.
+   QR se generuje lokálně. Obsahuje číslo účtu, proto má být kanál soukromý
+   (případně `SLACK_POST_QR=false`). Platba s VS se pak sama spáruje přes Fio.
    - *Hromadné platby přes Fio API* zatím nedělat (rozhodnutí 12/2026). Kdyby se k nim
      došlo, nahrané příkazy musí podle dokumentace Fio stejně potvrdit oprávněná osoba.
 3. Číselník akcí / dotací v listu *Číselníky* a jeho synchronizace do formuláře
