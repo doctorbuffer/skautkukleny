@@ -25,13 +25,13 @@ Odesílá je účet vlastníka skriptu přes `MailApp`. Vypnout je jde vlastnost
 >
 > Číslo žádosti: {ID}
 > Částka: {částka, např. 1 161,58 Kč}
-> Oddíl: {oddíl}
+> Účel: {účel}
 > Akce / dotace: {akce} ← *řádek jen když je vyplněná*
 > Počet příloh: {počet}
 >
 > Až bude žádost schválena a proplacena, dáme ti vědět e-mailem. Platba přijde s variabilním symbolem {VS}.
 >
-> Hospodář střediska
+> Účetní tým
 
 ### E2 – Změna stavu
 *Kdy:* při změně stavu na *Schváleno*, *Vráceno k doplnění*, *Zamítnuto* nebo *Proplaceno*.
@@ -45,7 +45,7 @@ Při stavu *Zaúčtováno* e-mail nechodí. *Kód:* `Main.js` → `onStatusChang
 > tvoje žádost o proplacení {ID} ({částka}) má nový stav: {stav}.
 > {doplněk podle situace, viz níže}
 >
-> Hospodář střediska
+> Účetní tým
 
 Doplněk:
 
@@ -63,7 +63,7 @@ Jedna zpráva v kanálu, překresluje se při každé změně stavu. *Kód:* `Li
 `buildSlackMessages`, `buildRequestBlocks`.
 
 ### S1 – Zpráva
-> 🧾 *{ID}* · {jméno} žádá o proplacení *{částka}* · {oddíl nebo „oddíl neuveden“} · {akce} ← *akce jen když je vyplněná*
+> 🧾 *{ID}* · {jméno} žádá o proplacení *{částka}* · {účel nebo „účel neuveden“} · {akce} ← *akce jen když je vyplněná*
 >
 > *Doklady:*
 > {text dokladů z formuláře; nad 2 400 znaků se zkrátí a skončí „… (zkráceno, celé v tabulce)“}
@@ -73,7 +73,7 @@ Jedna zpráva v kanálu, překresluje se při každé změně stavu. *Kód:* `Li
 > Stav: *{stav}* · {kdo, datum} · VS {VS} ← *„kdo, datum“ až po první změně stavu*
 
 Text notifikace (náhled v upozornění na mobilu):
-`🧾 *{ID}* · {jméno} žádá o proplacení *{částka}* · {oddíl} · {akce} – {stav}`
+`🧾 *{ID}* · {jméno} žádá o proplacení *{částka}* · {účel} · {akce} – {stav}`
 
 ### S2 – Tlačítka
 
@@ -89,14 +89,14 @@ Potvrzovací okna:
 | Tlačítko | Nadpis | Text | Tlačítka okna |
 |---|---|---|---|
 | Zamítnout | Zamítnout | Opravdu zamítnout žádost? Žadatel dostane e-mail. | Ano / Zpět |
-| Označit jako proplacené | Označit jako proplacené | Platba byla odeslána? Pokud jste platili s VS žádosti, označí se to samo po spárování s Fio. | Ano / Zpět |
+| Označit jako proplacené | Označit jako proplacené | Platba byla odeslána? Pokud jsi platil(a) s VS žádosti, označí se to samo po spárování s Fio. | Ano / Zpět |
 
 ### S3 – Varování (kontroly žádosti)
 *Kód:* `Lib.js` → `computeWarnings`.
 
 - Celkovou částku nejde přečíst jako číslo.
 - Součet položek v popisu ({součet}) nesedí s celkovou částkou ({částka}).
-- Číslo účtu neprošlo kontrolou – ověřte v tabulce.
+- Číslo účtu neprošlo kontrolou – ověř v tabulce.
 - Žádost nemá přiložený doklad.
 
 ---
@@ -122,13 +122,13 @@ Ikony: 👍 Schváleno · ↩️ Vráceno k doplnění · ⛔ Zamítnuto · ✅ 
 *Kód:* `Qr.js` → `postQrToSlack`. Obrázek QR + komentář:
 
 > 💳 *QR platba* k žádosti {ID} · {částka} · VS {VS} · příjemce {jméno}
-> Naskenujte v bankovní aplikaci. Po odeslání platby se žádost do hodiny sama označí jako proplacená.
+> Naskenuj v bankovní aplikaci. Po odeslání platby se žádost do hodiny sama označí jako proplacená.
 
 ### V3 – QR nejde vytvořit
-> ⚠️ QR platbu nejde vytvořit – číslo účtu nebo částka neprošly kontrolou. [Opravte je v tabulce].
+> ⚠️ QR platbu nejde vytvořit – číslo účtu nebo částka neprošly kontrolou. [Oprav je v tabulce].
 
 ### V4 – Nahrání QR selhalo
-> ⚠️ QR platbu se nepodařilo nahrát ({technická chyba, např. „Slack files.getUploadURLExternal selhal: … missing_scope“}). Najdete ji v tabulce: *Proplácení → QR platby*.
+> ⚠️ QR platbu se nepodařilo nahrát ({technická chyba, např. „Slack files.getUploadURLExternal selhal: … missing_scope“}). Najdeš ji v tabulce: *Proplácení → QR platby*.
 
 ### V5 – Připomínka místo QR (jen když `SLACK_POST_QR=false`)
 Přidává se k V1 při schválení:
@@ -164,25 +164,25 @@ Spárovat platby z Fio · Instalovat triggery.
 ### T3 – Dialog *QR platby – schválené žádosti ({počet})*
 *Kód:* `Qr.js` → `buildQrDialogHtml`.
 
-> Naskenujte QR v mobilním bankovnictví a zkontrolujte údaje. Celkem k proplacení: **{součet}**. Platba s VS se do hodiny sama spáruje a žádost přejde do stavu Proplaceno.
+> Naskenuj QR v mobilním bankovnictví a zkontroluj údaje. Celkem k proplacení: **{součet}**. Platba s VS se do hodiny sama spáruje a žádost přejde do stavu Proplaceno.
 
 Ke každé žádosti:
 - QR kód,
 - nadpis `{ID} · {částka}`,
-- řádky Příjemce, Účet, VS, Oddíl, Akce / dotace, Schválil.
+- řádky Příjemce, Účet, VS, Účel, Akce / dotace, Schválil.
 
 Další texty v dialogu:
 
 | Situace | Text |
 |---|---|
-| Žádost nemá platný účet nebo částku | QR nelze vytvořit – zkontrolujte číslo účtu a částku v tabulce. |
+| Žádost nemá platný účet nebo částku | QR nelze vytvořit – zkontroluj číslo účtu a částku v tabulce. |
 | Nic nečeká na proplacení | Žádné schválené žádosti nečekají na proplacení. 🎉 |
 
 ### T4 – Upozornění pro neschvalovatele
 > QR platby může zobrazit jen schvalovatel (vlastnost APPROVERS).
 >
 > Skript vás vidí jako: {e-mail}. Doplňte tento e-mail do APPROVERS.
-> *nebo, když e-mail nezjistí:* Skript nezjistil váš e-mail. Bývá to tím, že jste v prohlížeči přihlášeni k více Google účtům – otevřete tabulku v anonymním okně jen s jedním účtem.
+> *nebo, když e-mail nezjistí:* Skript nezjistil tvůj e-mail. Bývá to tím, že jsi v prohlížeči přihlášen(a) k více Google účtům – otevři tabulku v anonymním okně jen s jedním účtem.
 
 ### T5 – Hodnoty ve sloupcích
 - **Stav:** Podáno, Schváleno, Vráceno k doplnění, Zamítnuto, Proplaceno, Zaúčtováno.
@@ -190,7 +190,7 @@ Další texty v dialogu:
 - **Popis ochrany rozsahu:** Proplácení – správní sloupce.
 
 ### T6 – Názvy příloh na Drive
-`{ID}_{jméno a příjmení}_{oddíl}_{částka}Kc_{pořadí}.{přípona}`. Jméno a oddíl jsou bez diakritiky, malými písmeny a s pomlčkami, jméno má max. 40 znaků. Příklad: `2026-0183_jana-novakova_vlcata_1161,58Kc_01.jpg`
+`{ID}_{jméno a příjmení}_{účel}_{částka}Kc_{pořadí}.{přípona}`. Jméno a účel jsou bez diakritiky, malými písmeny a s pomlčkami, jméno má max. 40 znaků. Příklad: `2026-0183_jana-novakova_vlcata_1161,58Kc_01.jpg`
 
 ---
 
@@ -226,12 +226,8 @@ Popisy:
 
 Při sepisování jsem si všiml několika věcí. Jsou to jen návrhy:
 
-1. **Tykání a vykání se mísí.**
-   - E-maily žadatelům a hlášky po kliknutí tykají („Napiš mu prosím důvod“).
-   - Slack vlákno a dialog v tabulce vykají („Naskenujte“, „Opravte je“, „Najdete“).
-   - Doporučuji sjednotit, ve skautském prostředí nejspíš na tykání.
-2. **Podpis „Hospodář střediska“** je pod všemi e-maily, i když žádost schválil vedoucí
-   střediska nebo jiná pověřená osoba. Alternativa: „Hospodaření střediska Kukleny“ nebo jméno konkrétního člověka.
+1. ~~Tykání a vykání se mísí.~~ Hotovo: všechny texty tykají.
+2. ~~Podpis „Hospodář střediska“.~~ Hotovo: e-maily podepisuje „Účetní tým“.
 3. **„Důvod ti sdělí @hospodar“** obsahuje Slack přezdívku. Žadatel, který na Slacku
    není, nemusí vědět, o koho jde. Lepší je jméno, nebo text bez jména.
 4. **„Prosím doplň žádost a pošli ji znovu“:** nové odeslání formuláře vytvoří novou žádost

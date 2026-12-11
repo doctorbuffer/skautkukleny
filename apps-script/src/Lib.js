@@ -248,7 +248,7 @@ function computeWarnings(req) {
     out.push('Součet položek v popisu (' + formatCzk(soucet) +
       ') nesedí s celkovou částkou (' + formatCzk(req.castka) + ').');
   }
-  if (!validateCzAccount(req.ucet).ok) out.push('Číslo účtu neprošlo kontrolou – ověřte v tabulce.');
+  if (!validateCzAccount(req.ucet).ok) out.push('Číslo účtu neprošlo kontrolou – ověř v tabulce.');
   if (!req.pocetSkenu) out.push('Žádost nemá přiložený doklad.');
   return out;
 }
@@ -262,7 +262,7 @@ function buildSlackMessages(req) {
   var castka = isNaN(req.castka) ? '(neplatná částka)' : formatCzk(req.castka);
   var main = '🧾 *' + slackEscape(req.id) + '* · ' + slackEscape(req.jmeno) +
     ' žádá o proplacení *' + castka + '*' +
-    ' · ' + slackEscape(req.oddil || 'oddíl neuveden') +
+    ' · ' + slackEscape(req.oddil || 'účel neuveden') +
     (req.akce ? ' · ' + slackEscape(req.akce) : '');
   var lines = [];
   if (req.doklady) {
@@ -292,7 +292,7 @@ var SLACK_AKCE = {
   },
   proplaceno: {
     label: 'Označit jako proplacené', stav: STAVY.PROPLACENO, from: [STAVY.SCHVALENO],
-    confirm: 'Platba byla odeslána? Pokud jste platili s VS žádosti, označí se to samo po spárování s Fio.'
+    confirm: 'Platba byla odeslána? Pokud jsi platil(a) s VS žádosti, označí se to samo po spárování s Fio.'
   }
 };
 var SLACK_ACTION_PREFIX = 'proplaceni_';
