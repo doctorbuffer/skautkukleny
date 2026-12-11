@@ -89,12 +89,12 @@ function onFormSubmit(e) {
   }
 }
 
-/** Přejmenuje přílohy na <ID>_<oddíl>_<částka>Kc_NN.ext. Chyby jen loguje. */
+/** Přejmenuje přílohy na <ID>_<jméno>_<účel>_<částka>Kc_NN.ext. Chyby jen loguje. */
 function renameAttachments(req) {
   req.skeny.forEach(function (fileId, i) {
     try {
       var f = DriveApp.getFileById(fileId);
-      f.setName(attachmentName(req.id, req.oddil, req.castka, i, f.getName()));
+      f.setName(attachmentName(req.id, req.jmeno, req.oddil, req.castka, i, f.getName()));
     } catch (err) {
       Logger.log('Přejmenování přílohy ' + fileId + ' selhalo: ' + err);
     }
@@ -108,12 +108,12 @@ function sendConfirmationEmail(req) {
     body: 'Ahoj,\n\npřijali jsme tvou žádost o proplacení.\n\n' +
       'Číslo žádosti: ' + req.id + '\n' +
       'Částka: ' + (isNaN(req.castka) ? '(neuvedena)' : formatCzk(req.castka)) + '\n' +
-      'Oddíl: ' + (req.oddil || '-') + '\n' +
+      'Účel: ' + (req.oddil || '-') + '\n' +
       (req.akce ? 'Akce / dotace: ' + req.akce + '\n' : '') +
       'Počet příloh: ' + req.pocetSkenu + '\n\n' +
       'Až bude žádost schválena a proplacena, dáme ti vědět e-mailem. ' +
       'Platba přijde s variabilním symbolem ' + idToVs(req.id) + '.\n\n' +
-      'Hospodář střediska'
+      'Účetní tým'
   });
 }
 
@@ -183,7 +183,7 @@ function onStatusChanged(cfg, sheet, row, stav, kdo) {
       } catch (err) {
         Logger.log('QR do Slacku selhal (' + req.id + '): ' + err);
         slackPost(cfg, '⚠️ QR platbu se nepodařilo nahrát (' + slackEscape(String(err.message || err)) +
-          '). Najdete ji v tabulce: *Proplácení → QR platby*.', req.slackTs);
+          '). Najdeš ji v tabulce: *Proplácení → QR platby*.', req.slackTs);
       }
     }
   }
@@ -201,7 +201,7 @@ function onStatusChanged(cfg, sheet, row, stav, kdo) {
         (isNaN(req.castka) ? '' : ' (' + formatCzk(req.castka) + ')') +
         ' má nový stav: ' + stav + '.\n' + duvod +
         (stav === STAVY.VRACENO ? '\nProsím doplň žádost a pošli ji znovu.\n' : '') +
-        '\nHospodář střediska'
+        '\nÚčetní tým'
     });
   }
 }

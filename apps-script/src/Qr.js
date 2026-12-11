@@ -15,8 +15,8 @@ function showPaymentQrDialog() {
   if (approvers.length && approvers.indexOf(me) === -1) {
     SpreadsheetApp.getUi().alert('QR platby může zobrazit jen schvalovatel (vlastnost APPROVERS).\n\n' +
       (me ? 'Skript vás vidí jako: ' + me + '. Doplňte tento e-mail do APPROVERS.'
-        : 'Skript nezjistil váš e-mail. Bývá to tím, že jste v prohlížeči přihlášeni k více ' +
-          'Google účtům – otevřete tabulku v anonymním okně jen s jedním účtem.'));
+        : 'Skript nezjistil tvůj e-mail. Bývá to tím, že jsi v prohlížeči přihlášen(a) k více ' +
+          'Google účtům – otevři tabulku v anonymním okně jen s jedním účtem.'));
     return;
   }
   var sheet = getResponsesSheet(cfg);
@@ -55,13 +55,13 @@ function postQrToSlack(cfg, req) {
   var spayd = buildSpayd(req);
   if (!spayd) {
     slackPost(cfg, '⚠️ QR platbu nejde vytvořit – číslo účtu nebo částka neprošly kontrolou. ' +
-      '<' + req.rowUrl + '|Opravte je v tabulce>.', req.slackTs);
+      '<' + req.rowUrl + '|Oprav je v tabulce>.', req.slackTs);
     return;
   }
   slackUploadToThread(cfg, qrGifBlob(spayd, 'qr-platba-' + req.id + '.gif'),
     'QR platba ' + req.id, req.slackTs,
     '💳 *QR platba* k žádosti ' + req.id + ' · ' + formatCzk(req.castka) + ' · VS ' + req.vs +
-    ' · příjemce ' + slackEscape(req.jmeno) + '\nNaskenujte v bankovní aplikaci. Po odeslání platby se žádost ' +
+    ' · příjemce ' + slackEscape(req.jmeno) + '\nNaskenuj v bankovní aplikaci. Po odeslání platby se žádost ' +
     'do hodiny sama označí jako proplacená.');
 }
 
@@ -89,19 +89,19 @@ function buildQrDialogHtml(items) {
     var spayd = buildSpayd(r);
     if (!isNaN(r.castka)) total += r.castka;
     var qr = spayd ? qrSvg(spayd)
-      : '<div class="warn" style="width:180px">QR nelze vytvořit – zkontrolujte číslo účtu a částku v tabulce.</div>';
+      : '<div class="warn" style="width:180px">QR nelze vytvořit – zkontroluj číslo účtu a částku v tabulce.</div>';
     return '<div class="z">' + qr + '<div>' +
       '<div class="id">' + htmlEscape(r.id) + ' · ' +
       htmlEscape(isNaN(r.castka) ? '?' : formatCzk(r.castka)) + '</div><table>' +
       '<tr><td>Příjemce</td><td>' + htmlEscape(r.jmeno) + '</td></tr>' +
       '<tr><td>Účet</td><td>' + htmlEscape(r.ucet) + '</td></tr>' +
       '<tr><td>VS</td><td>' + htmlEscape(r.vs) + '</td></tr>' +
-      '<tr><td>Oddíl</td><td>' + htmlEscape(r.oddil) + '</td></tr>' +
+      '<tr><td>Účel</td><td>' + htmlEscape(r.oddil) + '</td></tr>' +
       (r.akce ? '<tr><td>Akce / dotace</td><td>' + htmlEscape(r.akce) + '</td></tr>' : '') +
       '<tr><td>Schválil</td><td>' + htmlEscape(r.schvalil) + '</td></tr>' +
       '</table></div></div>';
   }).join('');
-  return css + '<p>Naskenujte QR v mobilním bankovnictví a zkontrolujte údaje. ' +
+  return css + '<p>Naskenuj QR v mobilním bankovnictví a zkontroluj údaje. ' +
     'Celkem k proplacení: <b>' + htmlEscape(formatCzk(total)) + '</b>. ' +
     'Platba s VS se do hodiny sama spáruje a žádost přejde do stavu Proplaceno.</p>' + body;
 }

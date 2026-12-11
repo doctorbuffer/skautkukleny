@@ -150,7 +150,7 @@ test('celý tok: formulář → schválení tlačítkem → spárování z Fio',
   assert.equal(r()[col(env, 'VS')], '20260001');
   assert.equal(r()[col(env, 'Stav')], 'Podáno');
   assert.equal(r()[col(env, 'Slack ts')], '101');
-  assert.deepEqual(env.calls.renamed, [['1AbCdEfGhIjKlMn', '2026-0001_vlcata_1161,58Kc_01.jpg']]);
+  assert.deepEqual(env.calls.renamed, [['1AbCdEfGhIjKlMn', '2026-0001_jana-testova_vlcata_1161,58Kc_01.jpg']]);
 
   assert.equal(env.calls.slack.length, 1, 'jen jedna zpráva, žádné vlákno');
   const main = env.calls.slack[0];

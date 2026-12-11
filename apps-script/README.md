@@ -5,7 +5,7 @@ Skript je vázaný na tabulku „Proplacení dokladů (Odpovědi)“. Dělá toh
 - **Po odeslání formuláře:**
   - přidělí žádosti ID `RRRR-NNNN` a variabilní symbol, nastaví stav *Podáno*,
   - zkontroluje částku, součet položek, číslo účtu (modulo 11) a přílohy,
-  - přejmenuje přílohy na `ID_oddil_castkaKc_NN.ext`,
+  - přejmenuje přílohy na `ID_jmeno-prijmeni_oddil_castkaKc_NN.ext`,
   - pošle do Slacku jednu zprávu se souhrnem, doklady, varováními a tlačítky, **bez osobních údajů**,
   - pošle žadateli potvrzovací e-mail.
 - **Po kliknutí na tlačítko ve Slacku nebo ruční změně sloupce Stav:**

@@ -55,9 +55,11 @@ test('findColumn a namedValue tolerují mezery, diakritiku a aliasy', () => {
 test('extractDriveIds a attachmentName', () => {
   const v = 'https://drive.google.com/open?id=1AbCdEfGhIjKlMn, https://drive.google.com/open?id=1ZyXwVuTsRqPoN';
   assert.deepEqual(L.extractDriveIds(v), ['1AbCdEfGhIjKlMn', '1ZyXwVuTsRqPoN']);
-  assert.equal(L.attachmentName('2026-0183', 'Vlčata', 1161.58, 0, 'IMG_1234.JPG'),
-    '2026-0183_vlcata_1161,58Kc_01.jpg');
-  assert.equal(L.attachmentName('2026-0001', '', NaN, 9, 'scan'), '2026-0001_nezarazeno_10');
+  assert.equal(L.attachmentName('2026-0183', 'Jana Nováková ', 'Vlčata', 1161.58, 0, 'IMG_1234.JPG'),
+    '2026-0183_jana-novakova_vlcata_1161,58Kc_01.jpg');
+  assert.equal(L.attachmentName('2026-0001', '', '', NaN, 9, 'scan'), '2026-0001_nezarazeno_10');
+  assert.equal(L.attachmentName('2026-0002', 'Ondřej / Kříž-Řehoř', 'Roveři', 10, 0, 'a.pdf'),
+    '2026-0002_ondrej-kriz-rehor_roveri_10Kc_01.pdf');
 });
 
 test('Slack zprávy neobsahují osobní údaje', () => {
