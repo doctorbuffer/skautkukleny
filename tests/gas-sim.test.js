@@ -1,0 +1,248 @@
+/**
+ * Simulace celého toku v Node.js s napodobenými Google službami:
+ * odeslání formuláře → Slack zpráva s tlačítky → kliknutí → párování z Fio.
+ * Neověřuje chování skutečných Google/Slack/Fio služeb, jen logiku skriptu.
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const HEADERS = ['Časová značka', 'E-mailová adresa', 'Jméno a Příjmení ', 'Číslo účtu ', 'Doklady',
+  'Celkem žádám o proplacení', 'Doklady (čitelný sken/fotka)', 'Oddíl', 'Akce / dotace'];
+
+function makeSheet() {
+  const data = [HEADERS.slice()];
+  const cell = (r, c) => (data[r - 1] || [])[c - 1];
+  const set = (r, c, v) => {
+    while (data.length < r) data.push([]);
+    data[r - 1][c - 1] = v;
+  };
+  const width = () => Math.max(...data.map(r => r.length));
+  const sheet = {
+    data,
+    getName: () => 'Odpovědi formuláře 1',
+    getSheetId: () => 42,
+    getParent: () => ({ getUrl: () => 'https://docs.example.invalid/ss' }),
+    getLastRow: () => data.length,
+    getLastColumn: () => width(),
+    getMaxColumns: () => 30,
+    insertColumnAfter: () => {},
+    getRange: (r, c, nr = 1, nc = 1) => ({
+      getValues: () => Array.from({ length: nr }, (_, i) =>
+        Array.from({ length: nc }, (_, j) => cell(r + i, c + j) ?? '')),
+      getValue: () => cell(r, c) ?? '',
+      setValue(v) { set(r, c, typeof v === 'string' && v[0] === "'" ? v.slice(1) : v); return this; },
+      setFontWeight() { return this; },
+      getColumn: () => c, getRow: () => r, getNumRows: () => nr,
+      getSheet: () => sheet
+    })
+  };
+  return sheet;
+}
+
+function loadScript(props, fetchHandler) {
+  const sheet = makeSheet();
+  const calls = { slack: [], mail: [], ephemeral: [], renamed: [], dialogs: [] };
+  let tsCounter = 100;
+  const ctx = {
+    console,
+    PropertiesService: { getScriptProperties: () => ({ getProperties: () => props }) },
+    SpreadsheetApp: {
+      getActive: () => ({ getSheetByName: () => sheet }), flush: () => {},
+      getUi: () => ({ showModalDialog: (h, t) => calls.dialogs.push({ html: h.html, title: t }),
+        alert: m => calls.dialogs.push({ alert: m }) })
+    },
+    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    Utilities: {
+      sleep() {},
+      formatDate: (d, tz, f) => f === 'yyyy-MM-dd' ? '2026-12-11' : '11. 12. 2026'
+    },
+    Logger: { log() {} },
+    Session: { getActiveUser: () => ({ getEmail: () => '' }) },
+    MailApp: { sendEmail: m => calls.mail.push(m) },
+    DriveApp: {
+      getFileById: id => ({ getName: () => 'IMG.JPG', setName: n => calls.renamed.push([id, n]) })
+    },
+    ContentService: { createTextOutput: t => ({ text: t }) },
+    HtmlService: { createHtmlOutput: h => ({ html: h, setWidth() { return this; }, setHeight() { return this; } }) },
+    UrlFetchApp: {
+      fetch(url, opts) {
+        if (url.startsWith('https://slack.com/api/')) {
+          const body = JSON.parse(opts.payload);
+          calls.slack.push({ method: url.split('/').pop(), body });
+          return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ ok: true, ts: String(++tsCounter) }) };
+        }
+        if (url.startsWith('https://hooks.slack.com/')) {
+          calls.ephemeral.push(JSON.parse(opts.payload).text);
+          return { getResponseCode: () => 200, getContentText: () => 'ok' };
+        }
+        return fetchHandler(url, opts);
+      }
+    }
+  };
+  vm.createContext(ctx);
+  const dir = path.join(__dirname, '..', 'apps-script', 'src');
+  for (const f of ['vendor/qrcode.js', 'Lib.js', 'Config.js', 'Slack.js', 'Sheet.js', 'Fio.js', 'Main.js',
+    'WebApp.js', 'Qr.js']) {
+    vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
+  }
+  return { ctx, sheet, calls };
+}
+
+const PROPS = {
+  SLACK_BOT_TOKEN: 'xoxb-test', SLACK_CHANNEL_ID: 'C1', SLACK_VERIFICATION_TOKEN: 'vt',
+  SLACK_TEAM_ID: 'T1', SLACK_APPROVER_IDS: 'U1', FIO_TOKEN: 'fio-test'
+};
+
+function submit(env, values) {
+  const row = env.sheet.data.length + 1;
+  HEADERS.forEach((h, i) => env.sheet.getRange(row, i + 1).setValue(values[h] ?? ''));
+  const namedValues = {};
+  HEADERS.forEach(h => { namedValues[h] = [values[h] ?? '']; });
+  env.ctx.onFormSubmit({ range: env.sheet.getRange(row, 1), namedValues });
+  return row;
+}
+
+function click(env, action, id, userId = 'U1') {
+  return env.ctx.doPost({ parameter: { payload: JSON.stringify({
+    type: 'block_actions', token: 'vt', team: { id: 'T1' }, channel: { id: 'C1' },
+    user: { id: userId, name: userId === 'U1' ? 'hospodar' : 'nekdo' }, message: { ts: '101' },
+    response_url: 'https://hooks.slack.com/actions/x',
+    actions: [{ action_id: 'proplaceni_' + action, value: id }]
+  }) } });
+}
+
+const col = (env, name) => env.sheet.data[0].indexOf(name);
+
+test('celý tok: formulář → schválení tlačítkem → spárování z Fio', () => {
+  const env = loadScript(PROPS, (url) => {
+    assert.ok(url.startsWith('https://fioapi.fio.cz/v1/rest/periods/fio-test/'));
+    return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ accountStatement: {
+      transactionList: { transaction: [
+        { column0: { value: '2026-12-10+0100' }, column1: { value: -1161.58 },
+          column5: { value: '20260001' }, column22: { value: 999 } }
+      ] } } }) };
+  });
+
+  const row = submit(env, {
+    'E-mailová adresa': 'zadatel@example.invalid', 'Jméno a Příjmení ': 'Jana Testová',
+    'Číslo účtu ': '19-2000145399/0800', 'Doklady': 'Jídlo 609,48\nJídlo 492,30\nJídlo 59,80',
+    'Celkem žádám o proplacení': '1161,58', 'Oddíl': 'Vlčata', 'Akce / dotace': 'Podzimky 2026',
+    'Doklady (čitelný sken/fotka)': 'https://drive.google.com/open?id=1AbCdEfGhIjKlMn'
+  });
+  const r = () => env.sheet.data[row - 1];
+  assert.equal(r()[col(env, 'ID')], '2026-0001');
+  assert.equal(r()[col(env, 'VS')], '20260001');
+  assert.equal(r()[col(env, 'Stav')], 'Podáno');
+  assert.equal(r()[col(env, 'Slack ts')], '101');
+  assert.deepEqual(env.calls.renamed, [['1AbCdEfGhIjKlMn', '2026-0001_vlcata_1161,58Kc_01.jpg']]);
+
+  const [main, thread] = env.calls.slack;
+  assert.equal(main.method, 'chat.postMessage');
+  assert.ok(main.body.blocks.some(b => b.type === 'actions'));
+  assert.equal(thread.body.thread_ts, '101');
+  assert.ok(!thread.body.text.includes('⚠️'), 'bez varování – součet i účet sedí');
+  const slackText = JSON.stringify(env.calls.slack);
+  assert.ok(!slackText.includes('2000145399') && !slackText.includes('zadatel@'), 'Slack bez osobních údajů');
+  assert.equal(env.calls.mail[0].to, 'zadatel@example.invalid');
+
+  // Někdo bez oprávnění – nic se nezmění.
+  click(env, 'schvalit', '2026-0001', 'U9');
+  assert.equal(r()[col(env, 'Stav')], 'Podáno');
+  assert.match(env.calls.ephemeral.pop(), /schvalovat jen/);
+
+  // Schvalovatel schválí.
+  env.calls.slack.length = 0;
+  click(env, 'schvalit', '2026-0001');
+  assert.equal(r()[col(env, 'Stav')], 'Schváleno');
+  assert.equal(r()[col(env, 'Schválil')], 'Slack: hospodar (U1)');
+  const update = env.calls.slack.find(c => c.method === 'chat.update');
+  assert.equal(update.body.ts, '101');
+  const btns = update.body.blocks.find(b => b.type === 'actions').elements.map(e => e.action_id);
+  assert.deepEqual(btns, ['proplaceni_proplaceno']);
+  assert.equal(env.calls.mail.at(-1).subject, 'Žádost o proplacení 2026-0001: Schváleno');
+
+  // Druhé kliknutí na Schválit (stará zpráva) – odmítnuto.
+  click(env, 'schvalit', '2026-0001');
+  assert.match(env.calls.ephemeral.pop(), /už je ve stavu/);
+
+  // Fio najde platbu.
+  env.calls.slack.length = 0;
+  env.ctx.syncFioPayments();
+  assert.equal(r()[col(env, 'Stav')], 'Proplaceno');
+  assert.equal(r()[col(env, 'Fio ID pohybu')], '999');
+  assert.equal(r()[col(env, 'Proplaceno dne')], '2026-12-10');
+  const final = env.calls.slack.find(c => c.method === 'chat.update');
+  assert.equal(final.body.blocks.find(b => b.type === 'actions'), undefined);
+});
+
+test('varování ve vlákně: špatný účet, nesedící součet, chybí příloha', () => {
+  const env = loadScript(PROPS, () => { throw new Error('Fio se nemá volat'); });
+  submit(env, {
+    'E-mailová adresa': 'zadatel@example.invalid', 'Jméno a Příjmení ': 'Petr Test',
+    'Číslo účtu ': '2000145398/0800', 'Doklady': 'Barva 100 Kč\nŠtětec 50 Kč',
+    'Celkem žádám o proplacení': '200', 'Oddíl': 'Skauti'
+  });
+  const thread = env.calls.slack[1].body.text;
+  assert.match(thread, /Součet položek/);
+  assert.match(thread, /Číslo účtu neprošlo/);
+  assert.match(thread, /nemá přiložený doklad/);
+});
+
+test('vrácení a zamítnutí', () => {
+  const env = loadScript(PROPS, () => { throw new Error('Fio se nemá volat'); });
+  const row = submit(env, { 'E-mailová adresa': 'a@example.invalid', 'Jméno a Příjmení ': 'A',
+    'Číslo účtu ': '19/0800', 'Celkem žádám o proplacení': '10', 'Oddíl': 'Roveři' });
+  click(env, 'vratit', '2026-0001');
+  assert.equal(env.sheet.data[row - 1][col(env, 'Stav')], 'Vráceno k doplnění');
+  assert.match(env.calls.ephemeral.pop(), /Napiš mu prosím důvod/);
+  assert.match(env.calls.mail.at(-1).body, /doplň žádost/);
+  click(env, 'zamitnout', '2026-0001');
+  assert.equal(env.sheet.data[row - 1][col(env, 'Stav')], 'Zamítnuto');
+  click(env, 'schvalit', '2026-0001');
+  assert.equal(env.sheet.data[row - 1][col(env, 'Stav')], 'Zamítnuto');
+});
+
+test('cizí požadavek bez platného tokenu se ignoruje', () => {
+  const env = loadScript(PROPS, () => { throw new Error('Fio se nemá volat'); });
+  submit(env, { 'Jméno a Příjmení ': 'A', 'Celkem žádám o proplacení': '10' });
+  env.ctx.doPost({ parameter: { payload: JSON.stringify({ type: 'block_actions', token: 'spatny',
+    user: { id: 'U1' }, response_url: 'https://hooks.slack.com/x',
+    actions: [{ action_id: 'proplaceni_schvalit', value: '2026-0001' }] }) } });
+  env.ctx.doPost({ parameter: {} });
+  assert.equal(env.sheet.data[1][col(env, 'Stav')], 'Podáno');
+  assert.equal(env.calls.ephemeral.length, 0);
+});
+
+test('QR dialog ukáže jen schválené žádosti a účet nikdy nejde do Slacku', () => {
+  const env = loadScript(PROPS, () => { throw new Error('Fio se nemá volat'); });
+  submit(env, { 'E-mailová adresa': 'a@example.invalid', 'Jméno a Příjmení ': 'Jana Testová',
+    'Číslo účtu ': '19-2000145399/0800', 'Celkem žádám o proplacení': '1161,58', 'Oddíl': 'Vlčata' });
+  submit(env, { 'E-mailová adresa': 'b@example.invalid', 'Jméno a Příjmení ': 'Petr Test',
+    'Číslo účtu ': '2000145398/0800', 'Celkem žádám o proplacení': '50', 'Oddíl': 'Skauti' });
+  submit(env, { 'Jméno a Příjmení ': 'Neschválený <script>', 'Číslo účtu ': '19/0800',
+    'Celkem žádám o proplacení': '10' });
+  click(env, 'schvalit', '2026-0001');
+  click(env, 'schvalit', '2026-0002');
+  const hint = env.calls.slack.filter(c => c.body.thread_ts).map(c => c.body.text).join('\n');
+  assert.match(hint, /QR platby/);
+
+  env.ctx.showPaymentQrDialog();
+  const d = env.calls.dialogs.pop();
+  assert.match(d.title, /\(2\)/);
+  assert.equal((d.html.match(/<svg/g) || []).length, 1, 'QR jen pro platný účet');
+  assert.match(d.html, /QR nelze vytvořit/);
+  assert.match(d.html, /2026-0001/);
+  assert.match(d.html, /1\u00a0211,58\u00a0Kč/); // součet 1161,58 + 50
+  assert.ok(!d.html.includes('Neschválený'));
+  assert.ok(!JSON.stringify(env.calls.slack).includes('2000145399'));
+});
+
+test('QR dialog je jen pro schvalovatele', () => {
+  const env = loadScript(Object.assign({}, PROPS, { APPROVERS: 'hospodar@example.invalid' }),
+    () => { throw new Error(); });
+  env.ctx.showPaymentQrDialog();
+  assert.match(env.calls.dialogs.pop().alert, /jen schvalovatel/);
+});

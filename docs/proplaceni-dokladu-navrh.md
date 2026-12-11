@@ -1,9 +1,14 @@
 # Proplácení dokladů – posouzení současného řešení a návrh zlepšení
 
-Stav k 11. 12. 2026. Podklady: Apps Script „Slack notifikace“ (přečten celý kód), tabulka
-„Proplacení dokladů (Odpovědi)“ (záhlaví a vzorek řádků). Formulář samotný ani složku se skeny
-jsem přes Google konektor neotevřel (formulář jsem nenašel, složka vrací „not found“), takže
-jeho nastavení (povinná pole, validace, limity souborů) odvozuji jen z dat v tabulce.
+Verze 2 (11. 12. 2026), doplněná podle odpovědí na otevřené otázky.
+
+**Podklady:**
+- Apps Script „Slack notifikace“ – přečtený celý kód.
+- Tabulka „Proplacení dokladů (Odpovědi)“ – záhlaví a vzorek řádků.
+- Veřejné zdroje uvedené v části 6.
+
+Samotný formulář ani složku se skeny jsem přes Google konektor neotevřel. Nastavení
+formuláře proto odvozuji jen z dat v tabulce.
 
 ---
 
@@ -12,157 +17,232 @@ jeho nastavení (povinná pole, validace, limity souborů) odvozuji jen z dat v 
 ```
 Žadatel ──► Google Form ──► Sheet „Odpovědi formuláře 1“ ──► Apps Script onFormSubmit
                   │                                               │
-                  └──► Drive (složka uploadů formuláře)           └──► Slack kanál: zpráva + vlákno
-                                                                        se všemi poli formuláře
+                  └──► Drive (složka uploadů formuláře)           └──► Slack: zpráva + vlákno se
+                                                                       všemi poli; Slack workflow
+                                                                       přidá tlačítko (nahrazeno
+                                                                       tlačítky bota, fáze 2)
 ```
 
-- **Objem:** ~180 žádostí od dubna 2022, tj. zhruba 40 ročně, se špičkami kolem podzimních
-  výprav a tábora. Jednotlivé částky od desítek Kč po ~19 000 Kč.
-- **Pole formuláře (záhlaví tabulky):** časová značka, e-mail, jméno, datum narození, trvalé
-  bydliště, číslo účtu, doklady (volný text), celková částka, upload skenů, a ve třech
-  sloupcích oddíl / účel.
-- **Skript:** při odeslání pošle do Slacku zprávu „X chce proplatit N Kč na účet …“, počká 7 s
-  a do vlákna vypíše **všechna vyplněná pole** včetně odkazu na tabulku.
-- **Co v systému chybí:** stav žádosti (schváleno / zamítnuto / proplaceno / zaúčtováno),
-  kdo a kdy schválil a proplatil. Sloupce M–R jsou prázdné, takže evidence proplacení
-  pravděpodobně žije jen ve Slacku nebo v hlavě hospodáře.
+- **Objem:** ~180 žádostí od dubna 2022, tj. ~40 ročně. Špičky jsou kolem podzimních výprav
+  a tábora.
+- **Role:**
+  - schvaluje vedoucí střediska, hospodář nebo jiná pověřená osoba,
+  - proplácí hospodář nebo jiná pověřená osoba,
+  - proplacení se dnes potvrzuje tlačítkem ve Slack workflow.
+- **Banka:** Fio, API je k dispozici.
+- **Účetnictví:** Skeleton ESO.
+- **Členění výdajů:** podle oddílu a podle akce / dotace.
 
 ---
 
 ## 2. Nálezy
 
-### 🔴 Kritické – řešit hned
+### 🔴 Kritické
 
-| # | Nález | Riziko |
+| # | Nález | Doporučení |
 |---|---|---|
-| K1 | **Slack bot token (`xoxb-…`) je natvrdo v kódu skriptu.** | Kdokoli s přístupem ke skriptu (i k jeho historii verzí) může jménem bota psát a podle scopes i číst ve slacku střediska. Token je nutné **zrotovat** (reinstall Slack app / regenerate) a uložit do *Script Properties*. Pouhé smazání z kódu nestačí – zůstává ve verzích projektu. |
-| K2 | **Do Slacku se posílají osobní údaje:** datum narození, trvalé bydliště, číslo účtu, e-mail. | Vidí je každý člen kanálu, zůstávají v historii Slacku, nejdou rozumně smazat. To je v rozporu s minimalizací údajů (GDPR) – a u nezletilých žadatelů (rádci, roveři) je to citlivější. |
-| K3 | Datum narození a trvalé bydliště se sbírají **u každé žádosti** znovu. | Pokud je účetní nevyžaduje (ověřit – viz otázky), jde o zbytečně sbírané údaje. Pokud vyžaduje, stačí je mít v tabulce s omezeným přístupem, ne ve Slacku. |
+| K1 | **Slack bot token je natvrdo v kódu skriptu** (a ve všech jeho uložených verzích). | Token **zrušit a vydat nový**, uložit do *Script Properties*. Smazat ho jen z kódu nestačí, zůstává v historii verzí. |
+| K2 | **Do Slacku se posílají osobní údaje:** datum narození, bydliště, číslo účtu, e-mail. Vidí je celý kanál a zůstávají v historii. | Ve Slacku jen ID, jméno, částka, oddíl, akce a popis. Údaje zůstanou jen v tabulce s omezeným přístupem. *(hotovo v novém skriptu)* |
+| K3 | **Datum narození a trvalé bydliště se sbírají zbytečně** (viz rešerše v části 3). | Z formuláře vypustit. |
 
 ### 🟠 Důležité
 
 | # | Nález |
 |---|---|
-| D1 | **Žádný stavový workflow.** Nevidíte na jednom místě, co je neproplacené, kolik dlužíte a komu, ani kdo co schválil. |
-| D2 | **Doklady a částky jsou volný text.** Položky se vypisují ručně („Jídlo 609,48\nJídlo 492,30…“), celková částka se nekontroluje proti součtu položek, desetinné čárky/tečky se mísí. |
-| D3 | **Oddíl / účel je nekonzistentní:** tři sloupce pro totéž (pozůstatek změn formuláře), volný text typu „Tábor“, „Vzdělávací akce – zdravoťák“, „vůdcovský kurz“. Bez číselníku nejde sestavit přehled výdajů po oddílech / akcích / zdrojích financování (dotace!). |
-| D4 | **Testovací záznamy v ostrých datech** (oddíl „test“, částky 1 Kč, „adfasdf“). Kazí součty a reporty. |
-| D5 | **Skript je křehký:** sahá na pole podle pořadí (`formData[2]`, `[5]`, `[7]`) – přidání otázky do formuláře rozbije zprávu. Hlavičky bere z řádku 1, který se nekryje s počtem sloupců. |
-| D6 | **Chyby se jen logují.** Když Slack neodpoví nebo token expiruje, nikdo se to nedozví a žádost „zapadne“. |
-| D7 | `Utilities.sleep(7000)` jako obezlička kvůli Slack workflow – každé odeslání drží skript 7 s a skrývá skutečný problém (pořadí zpráv / trigger workflow). |
-| D8 | **Číslo účtu bez validace** – překlep se zjistí až v bance. |
-
-### 🟡 Drobnosti
-
-- Skeny mají názvy dle žadatele, ne dle žádosti; dohledání dokladu k řádku jde jen přes odkaz.
-- Žadatel nedostane potvrzení se shrnutím ani info, že bylo proplaceno.
-- Odkaz ve Slacku vede na tabulku, ne na konkrétní řádek.
-- Nejasná retence: jak dlouho se uchovávají skeny a osobní údaje (účetní doklady 5–10 let, osobní údaje jen po nezbytnou dobu).
+| D1 | Žádný stav žádosti v tabulce. Tlačítko ve Slack workflow nic nezapíše do tabulky, takže tabulka neví, co je proplacené. |
+| D2 | Doklady a částky jsou volný text. Celková částka se nekontroluje proti položkám, mísí se desetinná čárka a tečka. |
+| D3 | Oddíl je ve třech sloupcích s volným textem a akce / dotace se neeviduje vůbec. Přehled výdajů po oddílech a dotacích proto nejde sestavit. |
+| D4 | Testovací záznamy jsou v ostrých datech (oddíl „test“, částky 1 Kč). |
+| D5 | Skript sahá na pole podle pořadí, takže přidaná otázka ve formuláři rozbije zprávy. |
+| D6 | Chyby skriptu se jen logují a nikdo se o nich nedozví. |
+| D7 | Číslo účtu se nijak neověřuje. |
+| D8 | Popisy typu „Jídlo“ nebo „Potraviny“ jsou u dokladů hrazených z dotace podle metodiky Junáku nedostatečné. |
 
 ---
 
-## 3. Návrh cílového stavu
+## 3. Rešerše: je potřeba datum narození a trvalé bydliště?
 
-### Workflow žádosti
+**Závěr: u registrovaných členů ne. Stačí jméno a příjmení, obě pole lze z formuláře vypustit.**
 
-```
-Podáno ──► Schváleno (vedoucí oddílu / hospodář) ──► Proplaceno (hospodář) ──► Zaúčtováno
-   └──────► Zamítnuto / Vráceno k doplnění
-```
+Opírám se o tyto zdroje:
 
-### Komponenty
+- **Zákon č. 563/1991 Sb., o účetnictví, §11:**
+  - účetní doklad musí obsahovat „obsah účetního případu a jeho účastníky“,
+  - konkrétní identifikátory fyzické osoby (datum narození, adresu) zákon nepředepisuje.
+- **Junák, metodický list *Doklady v účetnictví* (právní stav k 1. 1. 2016):**
+  - „v žádném právním předpise není uvedeno, co se myslí identifikací“,
+  - u fyzických osob to *z praxe* bývá jméno, adresa a datum narození nebo číslo OP,
+  - dále: „Zde je třeba přiměřeně posoudit potřebu identifikace subjektu s ohledem na jeho účel“.
+- **Tentýž metodický list, část o výdajovém pokladním dokladu:**
+  - „V případě, že jde o osobu, u které dokáže výstavce určit i dodatečně kompletní
+    identifikaci (bydliště, datum narození apod.), pak stačí uvést jméno a příjmení“.
+  - U registrovaného člena to platí: jeho údaje vede středisko ve skautISu podle
+    *Směrnice k evidenci údajů ve skautISu*.
+- **Proplácí se převodem:**
+  - příjemce je navíc doložen číslem účtu a bankovním výpisem,
+  - formální výdajový pokladní doklad se u bezhotovostní platby nevystavuje. Metodický list
+    *Pokladna a všechno kolem* upozorňuje, že zákon pojem „výdajový pokladní doklad“ vůbec nezná.
+- **GDPR, minimalizace údajů:** údaje, které nejsou potřeba, se nemají sbírat.
 
-1. **Formulář (upravený)**
-   - Pryč datum narození a bydliště (nebo jen jednou – viz „Registr žadatelů“ níže).
-   - Oddíl jako **výběr z číselníku**, účel/akce jako výběr + volitelný text, nově *zdroj
-     financování* (provoz / dotace / akce) – pokud to hospodář potřebuje.
-   - Číslo účtu s **validací regexem** (`^(\d{0,6}-)?\d{2,10}/\d{4}$`).
-   - Částka jako číslo s validací.
-   - Zaškrtávací potvrzení „doklady jsou na jméno střediska / odpovídají skutečnosti“.
+**Výjimka – neregistrovaná osoba** (rodič, externista, který něco nakoupil):
+- středisko jeho údaje dodatečně dohledat nemůže,
+- pro tyto případy doporučuji ve formuláři **podmíněnou sekci**: „Nejsem registrovaný člen“
+  → adresa bydliště.
 
-2. **Tabulka**
-   - List **Žádosti** (odpovědi formuláře, nemění se ručně) + nové sloupce: `ID`, `Stav`,
-     `Schválil`, `Datum schválení`, `Proplaceno dne`, `Poznámka hospodáře`, `Slack ts`.
-   - List **Číselníky** (oddíly, akce, zdroje financování).
-   - List **Přehled** – kontingenční tabulka: neproplaceno celkem, výdaje po oddílech / akcích / měsících.
-   - Ochrana rozsahů: osobní údaje vidí jen hospodář a vedoucí střediska.
-
-3. **Apps Script (přepsaný)**
-   - Token v `PropertiesService` (Script Properties), ne v kódu.
-   - Pole podle **názvů otázek** (`e.namedValues`), ne podle indexů.
-   - Slack zpráva **bez osobních údajů**: kdo, kolik, oddíl, účel, počet dokladů, odkaz na
-     konkrétní řádek. Číslo účtu nikdy do Slacku.
-   - Při odeslání vygeneruje `ID` (např. `2026-0183`), přejmenuje skeny na
-     `2026-0183_vlcata_1161Kc_01.jpg` a přesune je do podsložky roku.
-   - **Potvrzovací e-mail žadateli** se shrnutím a ID.
-   - Upozornění na chybu (e-mail správci / zpráva do kanálu), když volání Slacku selže.
-   - Změna stavu v tabulce (rozbalovací seznam) → `onEdit` trigger → odpověď do vlákna ve
-     Slacku („✅ proplaceno 12. 12.“) a e-mail žadateli.
-
-4. **Pro hospodáře: QR platba**
-   - Ke každé schválené žádosti skript vygeneruje **QR kód pro platbu (formát SPAYD)** s
-     účtem, částkou a zprávou `Proplaceni 2026-0183`. Hospodář jen naskenuje v bankovní
-     aplikaci – odpadá přepisování čísel účtů. QR se zobrazí v tabulce nebo v soukromé
-     zprávě hospodáři, **ne ve veřejném kanálu**.
-
-5. **Volitelně (fáze 3)**
-   - **Slack tlačítka** „Schválit / Zamítnout / Proplaceno“ přímo ve zprávě (Slack
-     interactivity → Apps Script Web App `doPost`). Pohodlné, ale vyžaduje veřejný endpoint
-     a ověřování podpisu požadavků.
-   - **Párování s bankou** (např. přes API banky, má-li ho středisková banka) – automatické
-     označení „proplaceno“, když odejde platba se zprávou obsahující ID.
-   - **Vytěžení dokladů** (OCR / AI) – návrh položek a částek ze skenu, kontrola součtu.
-   - Export pro pokladní knihu / účetnictví (skautIS Hospodaření) – CSV ve tvaru, jaký
-     hospodář importuje nebo přepisuje.
-   - Kód skriptu verzovat v tomto repozitáři přes `clasp`.
+**Výhrady:**
+- metodické listy jsou podle právního stavu k 1. 1. 2016 a novější verzi jsem nenašel,
+- MF připravuje nový zákon o účetnictví, jeho dopad jsem neověřoval,
+- před vypuštěním polí je dobré **krátce to potvrdit s účetní / revizní komisí**.
 
 ---
 
-## 4. Plán implementace
+## 4. Cílový stav
 
-### Fáze 0 – bezpečnost (hned, ~1 hodina)
-1. Zrotovat Slack bot token (Slack app → *OAuth & Permissions* → reinstall / revoke).
-2. Uložit nový token do *Project Settings → Script Properties* (`SLACK_BOT_TOKEN`,
-   `SLACK_CHANNEL_ID`), v kódu číst přes `PropertiesService.getScriptProperties()`.
-3. Ze Slack zprávy odstranit datum narození, bydliště, číslo účtu a e-mail.
-4. Zkontrolovat sdílení skriptu, tabulky a složky se skeny (kdo má přístup, není „kdokoli s odkazem“).
-5. Zvážit, zda smazat starší zprávy ve vlákně s osobními údaji (dle možností Slack plánu).
+### Workflow
 
-### Fáze 1 – rychlá zlepšení (1–2 večery)
-1. Formulář: číselník oddílů, validace účtu a částky, odstranění nepotřebných osobních údajů.
-2. Tabulka: sloupce `ID`, `Stav` (rozbalovací seznam), `Schválil`, `Proplaceno dne`; podmíněné
-   formátování; list Přehled.
-3. Vyčistit testovací řádky (přesunout do listu „Archiv-test“, ne mazat).
-4. Skript: přepsat na `namedValues`, ID žádosti, odkaz na řádek, odstranění `sleep(7000)`,
-   upozornění na chyby.
-5. Verzovat skript v repozitáři (`clasp`), token jen v Script Properties.
+```
+Podáno ──► Schváleno ──► Proplaceno ──► Zaúčtováno (v ESO)
+   ├─────► Vráceno k doplnění
+   └─────► Zamítnuto
+```
 
-### Fáze 2 – workflow a pohodlí (2–4 večery)
-1. `onEdit` → změna stavu se propíše do Slack vlákna + e-mail žadateli.
-2. Potvrzovací e-mail po podání.
-3. Přejmenování a třídění skenů na Drive.
-4. QR platba pro hospodáře.
-5. Měsíční souhrn do Slacku: „neproplaceno X žádostí za Y Kč“.
+| Přechod | Kdo / co |
+|---|---|
+| Podáno → Schváleno / Vráceno / Zamítnuto | vedoucí střediska, hospodář nebo pověřená osoba (`APPROVERS`) |
+| Schváleno → Proplaceno | **automaticky** po nalezení platby ve Fio, případně ručně hospodář |
+| Proplaceno → Zaúčtováno | hospodář po zaúčtování v ESO |
 
-### Fáze 3 – volitelné (dle zájmu)
-Slack tlačítka, párování s bankou, vytěžení dokladů, export pro účetnictví.
+Každá změna stavu se objeví ve Slack vlákně žádosti a žadatel dostane e-mail.
+
+### Formulář (ruční úpravy – skript je nedělá)
+
+Odebrat:
+- datum narození,
+- trvalé bydliště,
+- duplicitní otázky na oddíl.
+
+Přidat nebo upravit:
+
+| Otázka | Typ | Poznámka |
+|---|---|---|
+| `Oddíl` | rozbalovací seznam | Benjamínci, Vlčata, Světlušky, Skauti, Skautky, Roveři, Vodáci, Středisko… |
+| `Akce / dotace` | rozbalovací seznam + „Jiné“ | např. Tábor 2027, Podzimky 2026, provozní dotace MŠMT… Seznam spravuje hospodář. |
+| `Číslo účtu` | krátká odpověď s validací regulárním výrazem | `^(\d{1,6}-)?\d{2,10}\/\d{4}$`; modulo 11 navíc kontroluje skript |
+| `Celkem žádám o proplacení` | krátká odpověď, validace *Číslo* | |
+| `Doklady` | odstavec | Nápověda: „Každý doklad na řádek: co konkrétně, částka. Nepište jen ‚Potraviny‘ – u dotací to nestačí.“ |
+| `Nejsem registrovaný člen` | zaškrtávátko → sekce s adresou | jen pro výjimky |
+| Čestné prohlášení | zaškrtávátko, povinné | „Doklady odpovídají skutečnosti a výdaj byl pro středisko.“ |
+
+Skript hledá otázky podle názvu, takže názvy v prvním sloupci tabulky výše je potřeba
+dodržet. Aliasy pro starší názvy jsou v `apps-script/src/Lib.js` (`OTAZKY`).
+
+### Tabulka
+
+- Za odpovědi formuláře se přidají správní sloupce: `ID`, `Stav`, `Schválil`, `Schváleno dne`,
+  `Proplaceno dne`, `VS`, `Fio ID pohybu`, `Slack ts`, `Poznámka hospodáře`.
+- Upravovat je smí jen `APPROVERS`.
+- **Doporučeno ručně:**
+  - list *Přehled* s kontingenční tabulkou (neproplaceno celkem, výdaje podle oddílu
+    a podle akce / dotace),
+  - testovací řádky přesunout do listu *Archiv-test*.
+
+### Proplácení přes Fio
+
+- Každá žádost má **variabilní symbol odvozený z ID** (`2026-0183` → `20260183`).
+- Hospodář při platbě zadá tento VS, nebo napíše ID do zprávy pro příjemce.
+- Skript jednou za hodinu stáhne pohyby přes Fio API (token **jen pro čtení**) a spáruje je
+  podle VS / ID a částky. Žádost pak přejde do stavu *Proplaceno*.
+- ESO má vlastní napojení na Fio API, takže se platba se stejným VS objeví i v účetnictví.
+
+### Napojení na Skeleton ESO
+
+| Co | Zjištění |
+|---|---|
+| Fio API | ESO má automatické napojení na internetové bankovnictví přes Fio API (od verze 4.16) |
+| Číselníky | ESO eviduje **střediska**, **akce** (s vlastním vyúčtováním a peněžním deníkem) a **dotace** |
+| Import dokladů | Ve veřejné dokumentaci jsem **nenašel** import dokladů ze souboru ani API. Aplikace je za přihlášením. |
+
+Doporučení:
+- číselníky formuláře (oddíl, akce / dotace) **pojmenovat stejně jako v ESO**, aby šlo účtovat
+  bez překládání,
+- oddíly nejspíš odpovídají „střediskům“ v ESO – ověřit v aplikaci,
+- ověřit v ESO (demo účet nebo dotaz na podporu Skeletonu), zda jde importovat doklady nebo
+  přílohy:
+  - **pokud ano:** přidat do skriptu export ve formátu ESO,
+  - **pokud ne:** hospodář účtuje ručně z tabulky (filtr *Proplaceno*) a mění stav na *Zaúčtováno*.
+
+---
+
+## 5. Plán implementace
+
+### Fáze 0 – bezpečnost (ihned, ~1 h, dělá Jakub)
+1. Zrušit starý Slack token a vydat nový (postup v `apps-script/README.md`).
+2. Ověřit sdílení tabulky a složky se skeny: žádné „kdokoli s odkazem“.
+3. Rozhodnout, zda smazat starší Slack vlákna s osobními údaji.
+
+### Fáze 1 – nový skript (**kód hotový v repozitáři**, nasazení ~2 h)
+
+| Úkol | Stav |
+|---|---|
+| Konfigurace a token ve Script Properties | ✅ kód |
+| Pole podle názvů otázek, ne pořadí | ✅ kód |
+| ID žádosti + VS, stav *Podáno* | ✅ kód |
+| Slack zprávy bez osobních údajů, kompatibilní se stávajícím workflow | ✅ kód |
+| Kontroly: částka, součet položek, číslo účtu (mod 11), přílohy → varování ve vlákně | ✅ kód |
+| Přejmenování příloh | ✅ kód |
+| Potvrzovací e-mail žadateli | ✅ kód |
+| Ruční změna stavu → Slack vlákno + e-mail žadateli | ✅ kód |
+| Ochrana správních sloupců pro `APPROVERS` | ✅ kód |
+| Párování plateb z Fio → *Proplaceno* | ✅ kód |
+| Upozornění správce na chyby | ✅ kód |
+| Jednotkové testy čistých funkcí (`npm test`) | ✅ 10 testů |
+| Úprava formuláře podle části 4 | ⏳ ručně |
+| Nasazení na kopii, test, pak ostrý provoz | ⏳ ručně |
+
+### Fáze 2 – schvalování ve Slacku a pohodlí hospodáře
+1. **Slack tlačítka *Schválit / Vrátit / Zamítnout / Označit jako proplacené*** – ✅ kód hotový.
+   Nahrazují stávající workflow a stav zapisují rovnou do tabulky.
+   - Technicky: Slack *Interactivity* → Apps Script Web App `doPost` (`apps-script/src/WebApp.js`).
+   - Postup nastavení a omezení (ověření požadavků, 3s limit odezvy) jsou v `apps-script/README.md`.
+2. **QR platby pro hospodáře** – ✅ kód hotový. Menu *Proplácení → QR platby* ukáže schválené
+   žádosti s QR kódem (SPAYD: účet, částka, VS, zpráva). QR se generuje lokálně a číslo
+   účtu nejde do Slacku. Platba s VS se pak sama spáruje přes Fio.
+   - *Hromadné platby přes Fio API* zatím nedělat (rozhodnutí 12/2026). Kdyby se k nim
+     došlo, nahrané příkazy musí podle dokumentace Fio stejně potvrdit oprávněná osoba.
+3. Číselník akcí / dotací v listu *Číselníky* a jeho synchronizace do formuláře
+   (`FormApp`, skript upraví možnosti v rozbalovacím seznamu).
+4. Týdenní souhrn do Slacku: „čeká na schválení X, na proplacení Y Kč“.
+
+### Fáze 3 – podle výsledku ověření v ESO
+- Export pro ESO, pokud ESO umí import.
+- Vytěžení částek a položek ze skenů (OCR / AI) a předvyplnění.
 
 ### Testování
-- Kopie formuláře + tabulky + testovací Slack kanál; ostrý formulář přepnout až po ověření.
-- Testovací data jen v kopii – v ostré tabulce už žádné „test“ řádky.
+1. Udělat kopii formuláře i tabulky (kopie formuláře vytvoří vlastní tabulku), založit
+   testovací Slack kanál a vyrobit testovací Fio token.
+2. Vyzkoušet scénáře:
+   - běžná žádost,
+   - špatné číslo účtu,
+   - nesedící součet,
+   - žádost bez přílohy,
+   - dvě žádosti odeslané současně,
+   - změna stavu,
+   - spárování platby.
+3. Teprve potom nasadit na ostrou tabulku a smazat starý trigger.
 
 ---
 
-## 5. Otevřené otázky
+## 6. Zdroje
 
-1. **Kdo schvaluje a kdo proplácí?** (vedoucí oddílu → hospodář? jen hospodář?) Určuje stavy a oprávnění.
-2. **Proč se sbírá datum narození a trvalé bydliště?** Vyžaduje to účetní / pravidla střediska
-   (např. pro výdajový doklad), nebo je to pozůstatek? Pokud nejsou potřeba, vypustíme je.
-3. **Jak se dnes eviduje „proplaceno“?** Slack reakce, Slack workflow (skript zmiňuje workflow,
-   které se nespouštělo), jiná tabulka, skautIS?
-4. **Jakou banku středisko používá** a má API? (pro QR stačí jakákoli česká banka, pro
-   automatické párování je potřeba API)
-5. **Účetnictví:** vede se ve skautIS Hospodaření, externí účetní, jiný systém? V jakém tvaru
-   potřebuje podklady?
-6. **Potřebujete dělit výdaje podle zdroje financování** (dotace, provoz, akce) pro vyúčtování dotací?
-7. **Má kód skriptu žít v tomto repozitáři** (`clasp`) a má k Apps Scriptu přístup víc lidí?
+- [Junák – Metodický list *Doklady v účetnictví*](https://krizovatka.skaut.cz/files/f63e5b63-ad9c-43e8-a920-fa7ad6dac79b) (právní stav k 1. 1. 2016)
+- [Junák – Metodický list *Pokladna a všechno kolem*](https://krizovatka.skaut.cz/files/7d443a87-ccac-43a6-884d-d91df6aadb9f) (právní stav k 1. 1. 2016)
+- [Junák – Směrnice k evidenci údajů ve skautISu](https://krizovatka.skaut.cz/files/a9f586cd-7cd4-4e30-a839-dad65d8f52e8)
+- [Zákon o účetnictví, §11](https://www.pracepropravniky.cz/zakony/zakon-o-ucetnictvi-uplne-zneni/paragraf-11/)
+- [Skeleton ESO 4.16 – napojení na Fio API](https://eso.skeleton.cz/skeleton-eso-4-16), [ESO 5.04](https://eso.skeleton.cz/skeleton-eso-5-04), [ESO – úvod](https://eso.skeleton.cz)
+- [Fio – API Bankovnictví (PDF)](https://www.fio.cz/docs/cz/API_Bankovnictvi.pdf)
+
+**Neověřeno:**
+- Fio API: čísla sloupců a adresu API jsem ověřil v dokumentaci (verze 16. 10. 2025).
+  Skutečnou odpověď ještě ověřit při prvním běhu s testovacím tokenem. Bez dodatečné
+  autorizace vrací Fio data jen za posledních 90 dní, proto skript páruje 60 dní zpět.
+- Funkce ESO za přihlášením (import dokladů, přílohy, význam „středisek“).
