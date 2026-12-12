@@ -127,7 +127,7 @@ Přidat nebo upravit:
 |---|---|---|
 | `Oddíl` | rozbalovací seznam | Benjamínci, Vlčata, Světlušky, Skauti, Skautky, Roveři, Vodáci, Středisko… |
 | `Číslo účtu` | krátká odpověď s validací regulárním výrazem | `^(\d{1,6}-)?\d{2,10}\/\d{4}$`; modulo 11 navíc kontroluje skript |
-| `Celkem žádám o proplacení` | krátká odpověď, validace *Číslo* | |
+| `Částka` | krátká odpověď, validace *Číslo* | dříve „Celkem žádám o proplacení“ |
 | `Doklady` | odstavec | Nápověda: „Každý doklad na řádek: co konkrétně, částka. Nepište jen ‚Potraviny‘ – u dotací to nestačí.“ |
 | `Nejsem registrovaný člen` | zaškrtávátko → sekce s adresou | jen pro výjimky |
 | Čestné prohlášení | zaškrtávátko, povinné | „Doklady odpovídají skutečnosti a výdaj byl pro středisko.“ |
@@ -142,24 +142,26 @@ doklad. Nic se mu neproplácí.
 
 **Rozhodnutí (12/2026):**
 - karet je 6, jejich poslední 4 číslice jsou v listu **Karty** v tabulce,
+- výběr karty ve formuláři **není potřeba** (rozhodnutí po testu formuláře),
+- formulář má být co nejkratší: nejvýš dvě stránky,
 - u karetního dokladu stačí jednoduchá kontrola, nic se neschvaluje,
 - karetní doklady chodí do stejného Slack kanálu,
 - hotovost (pokladna, zálohy) se neřeší.
 
 **Formulář (větvení, ručně):**
 
-| Sekce | Otázky | Pokračovat |
+| Stránka | Otázky | Pokračovat |
 |---|---|---|
-| 1 | Jméno a příjmení, e-mail, **`Způsob úhrady`** (výběr z možností): „Vlastními penězi – žádám o proplacení“ / „Střediskovou kartou – jen odevzdávám doklad“ | *Přejít na sekci podle odpovědi* |
-| 2a – Proplacení | `Číslo účtu` | na sekci 3 |
-| 2b – Karta | **`Která karta`** (rozbalovací seznam, např. „…1234 – Vlčata“) | na sekci 3 |
-| 3 – Společné | `Oddíl`, `Doklady`, **`Celková částka`** (přejmenováno z „Celkem žádám o proplacení“), sken, čestné prohlášení | odeslat |
+| 1 | E-mail, jméno a příjmení, **`Způsob úhrady`** (výběr z možností, *Přejít na sekci podle odpovědi*): „Vlastními penězi – žádám o proplacení“ → stránka 2, „Střediskovou kartou – jen odevzdávám doklad“ → *Odeslat formulář*; dál `Účel`, **`Částka`** (přejmenováno z „Celkem žádám o proplacení“, protože u karty nejde o proplacení), `Poznámka`, sken (povinný) | podle odpovědi |
+| 2 – Proplacení | `Číslo účtu` | odeslat |
+
+Doklad kartou se tak vyplní na jedné stránce, žádost o proplacení na dvou.
 
 - Skript pozná kartu podle slova „kart“ v odpovědi na *Způsob úhrady*. Prázdná odpověď
   (starší žádosti) znamená proplacení.
-- Z odpovědi *Která karta* bere poslední čtyřčíslí a ověřuje ho proti listu *Karty*.
-  Možnosti ve formuláři je potřeba udržovat ručně podle listu.
-- U sekce 3 nastavit sken jako povinný.
+- Otázka *Která karta* ve formuláři není. Skript ji dál umí přečíst (nepovinně) a vyplněné
+  čtyřčíslí ověří proti listu *Karty*. List zatím slouží jen jako evidence karet a podklad
+  pro budoucí párování s Fio.
 
 **List *Karty*:** sloupce `Poslední 4 číslice` a `Označení`, jedna karta na řádek.
 Celé číslo karty se nikam neukládá. Sloupec s číslicemi nastavit jako *Prostý text*,
@@ -175,9 +177,9 @@ Podáno ──► Doklad přijat ──► Zaúčtováno
 | Co | Proplacení | Karta |
 |---|---|---|
 | VS, QR platba, párování s Fio | ano | ne |
-| Slack zpráva | 🧾 … žádá o proplacení | 💳 … odevzdává doklad k platbě kartou {karta} |
+| Slack zpráva | 🧾 … žádá o proplacení | 💳 … odevzdává doklad k platbě kartou |
 | Tlačítka v *Podáno* | Schválit · Vrátit · Zamítnout | **Doklad v pořádku** · Vrátit k doplnění |
-| Varování | částka, součet, účet, příloha | částka, součet, **karta chybí / není v listu Karty**, **chybí sken** |
+| Varování | částka, součet, účet, příloha | částka, součet, **chybí sken** |
 | E-maily o stavu | Schváleno, Vráceno, Zamítnuto, Proplaceno | jen Vráceno (a Zamítnuto, pokud ho hospodář nastaví ručně) |
 | Přílohy | `…_vlcata_500Kc_01.jpg` | `…_vlcata_KARTA_500Kc_01.jpg` |
 
@@ -291,7 +293,7 @@ Doporučení:
    - dvě žádosti odeslané současně,
    - změna stavu,
    - spárování platby,
-   - doklad placený kartou: známá karta, neznámá karta, bez skenu, vrácení a přijetí.
+   - doklad placený kartou: jedna stránka formuláře, tlačítko *Doklad v pořádku*, vrácení a přijetí.
 3. Teprve potom nasadit na ostrou tabulku a smazat starý trigger.
 
 ---

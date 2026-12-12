@@ -373,11 +373,13 @@ test('platba kartou: varování na neznámou kartu a chybějící sken, vrácen�
   assert.match(JSON.stringify(upd.body.blocks), /není v listu Karty/);
 });
 
-test('bez listu Karty se karta neověřuje, jen se hlídá, že je vybraná', () => {
+test('bez listu Karty se karta neověřuje a karta není povinná', () => {
   const env = loadScript(PROPS, () => { throw new Error(); });
   submit(env, { 'Jméno a Příjmení ': 'A', 'Způsob úhrady': KARTOU, 'Která karta': '…9999',
     'Celkem žádám o proplacení': '10' });
   submit(env, { 'Jméno a Příjmení ': 'B', 'Způsob úhrady': KARTOU, 'Celkem žádám o proplacení': '10' });
   assert.ok(!/není v listu/.test(JSON.stringify(env.calls.slack[0].body.blocks)));
-  assert.match(JSON.stringify(env.calls.slack[1].body.blocks), /Není vybraná karta/);
+  const druha = JSON.stringify(env.calls.slack[1].body.blocks);
+  assert.ok(!/kart[ay] (neuvedena|vybran)/i.test(druha));
+  assert.match(druha, /odevzdává doklad k platbě kartou · \*/);
 });
