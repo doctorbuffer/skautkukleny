@@ -620,6 +620,7 @@ function coverSheetName(req) {
  * Účetní košilka (průvodka dokladu) jako HTML pro převod do PDF. Jen pro
  * proplacení a až po proplacení, takže je vyplněná celá: hospodář ji jen
  * podepíše, přiloží originál a předá k zaúčtování.
+ * Středisko vede jednoduché účetnictví, takže bez předkontace (MD / D).
  * Obsahuje náležitosti účetního dokladu podle § 11 zákona o účetnictví:
  * označení dokladu, obsah a účastníky účetního případu, částku, datum
  * vyhotovení a uskutečnění a místo pro podpisy osoby odpovědné za účetní
@@ -647,10 +648,6 @@ function buildCoverSheetHtml(req, opts) {
   var schvaleno = req.schvalil
     ? e(req.schvalil) + (req.schvalenoDne ? ', ' + e(formatCzDate(req.schvalenoDne)) : '')
     : '';
-  var predkontace = '';
-  for (var i = 0; i < 3; i++) {
-    predkontace += '<tr><td>&nbsp;</td><td></td><td></td><td></td><td></td></tr>';
-  }
 
   return '<!DOCTYPE html><html><head><meta charset="utf-8"><style>' +
     '@page{size:A4;margin:14mm}' +
@@ -670,9 +667,6 @@ function buildCoverSheetHtml(req, opts) {
     '.kv td{padding:6px 8px;border-bottom:1px solid #e7dcc3;vertical-align:top}' +
     '.kv td.big{font-size:15pt;font-weight:bold}' +
     'ul{margin:6px 0 0 18px;padding:0}li{margin:2px 0;font-size:9.5pt}' +
-    '.grid th,.grid td{border:1px solid #cdbb94;padding:6px;font-size:9pt}' +
-    '.grid th{background:#fffbef;font-weight:bold;text-align:left}' +
-    '.grid td{height:20px}' +
     '.sign td{width:50%;vertical-align:top;padding:8px 8px 0}' +
     '.sign .role{font-weight:bold}.sign .pre{font-size:9pt;color:#7a6440;margin:2px 0}' +
     '.sign .line{border-bottom:1px solid #462f05;height:34px;margin-top:6px}' +
@@ -710,11 +704,6 @@ function buildCoverSheetHtml(req, opts) {
       : 'bez elektronické přílohy') +
     row('Originál dokladu', 'připojit k této košilce') +
     '</table>' +
-
-    '<h2>Předkontace (vyplní účetní)</h2>' +
-    '<table class="grid"><tr><th style="width:16%">MD</th><th style="width:16%">D</th>' +
-    '<th style="width:18%">Částka</th><th>Středisko / akce / zdroj</th><th style="width:22%">Text</th></tr>' +
-    predkontace + '</table>' +
 
     '<h2>Podpisy</h2><table class="sign"><tr>' +
     '<td><div class="role">Odpovědný za účetní případ</div><div class="pre">hospodář</div>' +

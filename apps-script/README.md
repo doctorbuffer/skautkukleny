@@ -172,9 +172,9 @@ Nastavení:
   Nová košilka nahradí starou (ta jde do koše na Disku).
 - **Co obsahuje:** číslo dokladu, organizaci, částku, oddíl, účel, kdo výdaj uhradil,
   poznámku žadatele, datum podání, kdo a kdy schválil, úhradu (VS, datum proplacení,
-  ID pohybu ve Fio), seznam příloh, tabulku předkontace pro účetní
-  (MD / D / částka / středisko-akce-zdroj / text) a místo pro podpisy hospodáře
-  a účetní (náležitosti účetního dokladu podle § 11 zákona o účetnictví).
+  ID pohybu ve Fio), seznam příloh a místo pro podpisy hospodáře a účetní
+  (náležitosti účetního dokladu podle § 11 zákona o účetnictví). Předkontace (MD / D)
+  na ní není, středisko vede jednoduché účetnictví.
   Číslo účtu ani e-mail žadatele na ní nejsou.
 - **Kam jde:**
   - PDF na Disk vedle skenů (složka nahraných souborů formuláře), nebo do `KOSILKA_FOLDER_ID`,

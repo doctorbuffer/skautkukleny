@@ -255,7 +255,6 @@ Jen pro proplacení, vzniká ve stavu Proplaceno, takže je vyplněná celá.
 - **Účetní případ:** Částka · Oddíl · Účel · Výdaj uhradil(a) · Poznámka žadatele · Žádost podána · Schváleno ({kdo}, {datum}).
 - **Úhrada:** Převodem na účet žadatele, variabilní symbol {VS} · Proplaceno dne · Platba ve Fio: ID pohybu {id} *(jen když se spárovala z Fio)*.
 - **Přílohy:** {počet} soubory v elektronické evidenci (názvy souborů) · Originál dokladu: připojit k této košilce.
-- **Předkontace (vyplní účetní):** MD · D · Částka · Středisko / akce / zdroj · Text (3 prázdné řádky).
 - **Podpisy:** Odpovědný za účetní případ (hospodář) · Odpovědný za zaúčtování (účetní), obojí datum a podpis.
 - **Patička:** Vystaveno automaticky {datum} ze žádosti {ID} ve formuláři Proplacení dokladů. Podepiš, připoj originál účtenky a odevzdej k zaúčtování.
 

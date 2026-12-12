@@ -276,8 +276,9 @@ Doporučení:
    - *Hromadné platby přes Fio API* zatím nedělat (rozhodnutí 12/2026). Kdyby se k nim
      došlo, nahrané příkazy musí podle dokumentace Fio stejně potvrdit oprávněná osoba.
 3. **Účetní košilka** – ✅ kód hotový. Jen u proplacení a až po proplacení (Fio, tlačítko,
-   tabulka) vznikne celá vyplněná PDF průvodka s náležitostmi účetního dokladu, předkontací
-   pro účetní a místem pro podpisy; hospodář ji jen podepíše. U platby kartou se nevystavuje.
+   tabulka) vznikne celá vyplněná PDF průvodka s náležitostmi účetního dokladu a místem pro
+   podpisy; hospodář ji jen podepíše. Bez předkontace (MD / D) – středisko vede jednoduché
+   účetnictví. U platby kartou se nevystavuje.
    Uloží se na Disk vedle skenů, odkaz do sloupce `Košilka`, PDF do Slack vlákna, volitelně
    e-mailem (`KOSILKA_EMAIL`). Podrobnosti v `apps-script/README.md`.
 4. Číselník akcí / dotací v listu *Číselníky* a jeho synchronizace do formuláře

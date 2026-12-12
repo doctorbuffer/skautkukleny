@@ -229,5 +229,5 @@ test('formatCzDate a coverSheetName pro účetní košilku', () => {
   const html = L.buildCoverSheetHtml({ id: '2026-0001', typ: L.TYPY.PROPLACENI, jmeno: 'A', castka: NaN,
     vs: '20260001', ucet: '19-2000145399/0800' }, {});
   assert.ok(!html.includes('2000145399'), 'číslo účtu na košilce není');
-  assert.match(html, /Předkontace/);
+  assert.ok(!/Předkontace|>MD</.test(html), 'jednoduché účetnictví – bez předkontace');
 });
