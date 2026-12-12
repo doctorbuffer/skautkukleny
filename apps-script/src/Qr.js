@@ -65,11 +65,6 @@ function postQrToSlack(cfg, req) {
     'do hodiny sama označí jako proplacená.');
 }
 
-function htmlEscape(s) {
-  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
-
 function qrSvg(text) {
   var qr = qrcode(0, 'M');
   qr.addData(text);
@@ -96,7 +91,8 @@ function buildQrDialogHtml(items) {
       '<tr><td>Příjemce</td><td>' + htmlEscape(r.jmeno) + '</td></tr>' +
       '<tr><td>Účet</td><td>' + htmlEscape(r.ucet) + '</td></tr>' +
       '<tr><td>VS</td><td>' + htmlEscape(r.vs) + '</td></tr>' +
-      '<tr><td>Účel</td><td>' + htmlEscape(r.oddil) + '</td></tr>' +
+      '<tr><td>Oddíl</td><td>' + htmlEscape(r.oddil) + '</td></tr>' +
+      (r.ucel ? '<tr><td>Účel</td><td>' + htmlEscape(r.ucel) + '</td></tr>' : '') +
       '<tr><td>Schválil</td><td>' + htmlEscape(r.schvalil) + '</td></tr>' +
       '</table></div></div>';
   }).join('');

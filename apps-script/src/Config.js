@@ -21,6 +21,12 @@
  *   RENAME_ATTACHMENTS     "false" vypne přejmenování příloh
  *   RESPONSES_SHEET_NAME   název listu s odpověďmi (výchozí "Odpovědi formuláře 1")
  *   CARDS_SHEET_NAME       název listu se seznamem střediskových karet (výchozí "Karty")
+ *   KOSILKA                "false" vypne účetní košilku (PDF po proplacení žádosti)
+ *   KOSILKA_FOLDER_ID      ID složky na Disku pro košilky; bez něj se ukládá vedle
+ *                          prvního skenu (složka nahraných souborů formuláře)
+ *   KOSILKA_EMAIL          e-maily oddělené čárkou, kam košilku poslat jako přílohu
+ *                          (např. účetní); prázdné = jen Disk a Slack
+ *   ORGANIZACE             název účetní jednotky v hlavičce košilky
  */
 function getConfig() {
   var p = PropertiesService.getScriptProperties().getProperties();
@@ -45,7 +51,11 @@ function getConfig() {
     sendConfirmationEmail: flag('SEND_CONFIRMATION_EMAIL', true),
     renameAttachments: flag('RENAME_ATTACHMENTS', true),
     responsesSheetName: p.RESPONSES_SHEET_NAME || 'Odpovědi formuláře 1',
-    cardsSheetName: p.CARDS_SHEET_NAME || 'Karty'
+    cardsSheetName: p.CARDS_SHEET_NAME || 'Karty',
+    kosilka: flag('KOSILKA', true),
+    kosilkaFolderId: p.KOSILKA_FOLDER_ID || '',
+    kosilkaEmails: list(p.KOSILKA_EMAIL),
+    organizace: p.ORGANIZACE || 'Junák – český skaut, středisko Kukleny Hradec Králové, z. s.'
   };
 }
 

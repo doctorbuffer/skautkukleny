@@ -12,6 +12,7 @@ Skript je vázaný na tabulku „Proplacení dokladů (Odpovědi)“. Dělá toh
   - doplní, kdo a kdy žádost schválil, případně datum proplacení,
   - napíše do Slack vlákna a pošle žadateli e-mail,
   - po schválení nahraje do vlákna **QR platbu** (vypnout: `SLACK_POST_QR=false`).
+  - po proplacení vystaví **účetní košilku** (PDF na Disk, do vlákna, volitelně e-mailem).
 - **Doklady placené střediskovou kartou** (odpověď „…kartou…“ na otázku *Způsob úhrady*):
   bez VS, QR a párování s Fio. Ve Slacku mají tlačítko **Doklad v pořádku**. Formulář se
   na konkrétní kartu neptá; list **Karty** (sloupce `Poslední 4 číslice`, `Označení`) je
@@ -34,6 +35,8 @@ Skript je vázaný na tabulku „Proplacení dokladů (Odpovědi)“. Dělá toh
 | `src/WebApp.js` | `doPost` – zpracování Slack tlačítek. |
 | `src/Fio.js` | Stažení pohybů z Fio API a párování. |
 | `src/Qr.js` | Dialog s QR platbami pro hospodáře. |
+| `src/Kosilka.js` | Účetní košilka (PDF): vytvoření, uložení na Disk, Slack, e-mail. Šablona je `buildCoverSheetHtml` v `Lib.js`. |
+| `src/Logo.js` | Logo střediska (malé PNG v base64) pro hlavičku košilky. |
 | `src/vendor/qrcode.js` | Knihovna [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 1.4.4 (MIT), beze změn. |
 
 ## Nastavení (jednorázově)
@@ -44,7 +47,7 @@ Skript je vázaný na tabulku „Proplacení dokladů (Odpovědi)“. Dělá toh
 1. **Vyměnit Slack token.** Starý token je v kódu původního skriptu, proto ho zneplatněte:
    v [api.slack.com/apps](https://api.slack.com/apps) zvolte aplikaci, otevřete *OAuth & Permissions*,
    token zrušte (*Revoke*) a aplikaci přeinstalujte. Bot potřebuje scopes `chat:write`
-   a `files:write` (ten je pro QR obrázek ve vlákně).
+   a `files:write` (ten je pro QR obrázek a PDF košilky ve vlákně).
 2. **Nahrát kód** přes [clasp](https://github.com/google/clasp):
    ```bash
    npm install -g @google/clasp
@@ -159,6 +162,27 @@ Nastavení:
   že jste v prohlížeči přihlášeni k více Google účtům.
 - **Když QR chybí:** číslo účtu neprošlo kontrolou nebo chybí částka. Dialog to vypíše
   a hospodář údaje opraví v tabulce.
+
+### Účetní košilka
+
+- **Kdy vznikne:** jen u proplacení (u platby kartou ne) a až ve stavu *Proplaceno*:
+  po spárování platby z Fio, tlačítkem ve Slacku nebo změnou stavu v tabulce. Je tak
+  vyplněná celá a hospodář ji jen podepíše. Ručně, třeba pro starší proplacenou žádost
+  nebo po opravě údajů: vyber řádek a *Proplácení → Účetní košilka (vybraný řádek)*.
+  Nová košilka nahradí starou (ta jde do koše na Disku).
+- **Co obsahuje:** číslo dokladu, organizaci, částku, oddíl, účel, kdo výdaj uhradil,
+  poznámku žadatele, datum podání, kdo a kdy schválil, úhradu (VS, datum proplacení,
+  ID pohybu ve Fio), seznam příloh, tabulku předkontace pro účetní
+  (MD / D / částka / středisko-akce-zdroj / text) a místo pro podpisy hospodáře
+  a účetní (náležitosti účetního dokladu podle § 11 zákona o účetnictví).
+  Číslo účtu ani e-mail žadatele na ní nejsou.
+- **Kam jde:**
+  - PDF na Disk vedle skenů (složka nahraných souborů formuláře), nebo do `KOSILKA_FOLDER_ID`,
+  - odkaz do sloupce `Košilka`,
+  - PDF do Slack vlákna žádosti,
+  - e-mailem s přílohou na `KOSILKA_EMAIL` (např. účetní), když je vyplněný.
+- **Nastavení:** `KOSILKA=false` ji vypne, `ORGANIZACE` změní název v hlavičce.
+- **Postup:** hospodář košilku vytiskne, podepíše, připne k ní originál účtenky a odevzdá k zaúčtování.
 
 ## Testy
 
