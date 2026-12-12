@@ -52,7 +52,6 @@ var OTAZKY = {
   castka: ['Celková částka', 'Celkem žádám o proplacení'],
   skeny: ['Doklady (čitelný sken/fotka)'],
   oddil: ['Oddíl', 'Účel', 'Oddíl (případně napiš "středisko")'],
-  akce: ['Akce / dotace', 'Akce'],
   zpusobUhrady: ['Způsob úhrady', 'Jak jsi platil(a)?'],
   karta: ['Která karta', 'Karta']
 };
@@ -348,9 +347,7 @@ function buildSlackMessages(req) {
       ' · *' + castka + '*'
     : '🧾 *' + slackEscape(req.id) + '* · ' + slackEscape(req.jmeno) +
       ' žádá o proplacení *' + castka + '*';
-  main = main +
-    ' · ' + slackEscape(req.oddil || 'účel neuveden') +
-    (req.akce ? ' · ' + slackEscape(req.akce) : '');
+  main = main + ' · ' + slackEscape(req.oddil || 'účel neuveden');
   var lines = [];
   if (req.doklady) {
     var doklady = String(req.doklady);
