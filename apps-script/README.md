@@ -12,7 +12,7 @@ Skript je vázaný na tabulku „Proplacení dokladů (Odpovědi)“. Dělá toh
   - doplní, kdo a kdy žádost schválil, případně datum proplacení,
   - napíše do Slack vlákna a pošle žadateli e-mail,
   - po schválení nahraje do vlákna **QR platbu** (vypnout: `SLACK_POST_QR=false`).
-  - po proplacení vystaví **účetní košilku** (PDF na Disk, do vlákna, volitelně e-mailem).
+  - po schválení proplacení vystaví **účetní košilku** (PDF na Disk, do vlákna, volitelně e-mailem).
 - **Doklady placené střediskovou kartou** (odpověď „…kartou…“ na otázku *Způsob úhrady*):
   bez VS, QR a párování s Fio. Ve Slacku mají tlačítko **Doklad v pořádku**. Formulář se
   na konkrétní kartu neptá; list **Karty** (sloupce `Poslední 4 číslice`, `Označení`) je
@@ -165,14 +165,14 @@ Nastavení:
 
 ### Účetní košilka
 
-- **Kdy vznikne:** jen u proplacení (u platby kartou ne) a až ve stavu *Proplaceno*:
-  po spárování platby z Fio, tlačítkem ve Slacku nebo změnou stavu v tabulce. Je tak
-  vyplněná celá a hospodář ji jen podepíše. Ručně, třeba pro starší proplacenou žádost
-  nebo po opravě údajů: vyber řádek a *Proplácení → Účetní košilka (vybraný řádek)*.
+- **Kdy vznikne:** jen u proplacení (u platby kartou ne), hned po schválení – tlačítkem
+  ve Slacku nebo změnou stavu v tabulce. Je vyplněná celá a hospodář ji jen podepíše.
+  Ručně, třeba pro starší žádost nebo po opravě údajů: vyber řádek ve stavu Schváleno,
+  Proplaceno nebo Zaúčtováno a *Proplácení → Účetní košilka (vybraný řádek)*.
   Nová košilka nahradí starou (ta jde do koše na Disku).
 - **Co obsahuje:** číslo dokladu, organizaci, částku, oddíl, účel, kdo výdaj uhradil,
-  poznámku žadatele, datum podání, kdo a kdy schválil, úhradu (VS, datum proplacení,
-  ID pohybu ve Fio), seznam příloh a místo pro podpisy hospodáře a účetní
+  poznámku žadatele, datum podání, kdo a kdy schválil, úhradu (převodem s VS; datum
+  proplacení a ID pohybu ve Fio jen u košilky vystavené znovu po proplacení), seznam příloh a místo pro podpisy hospodáře a účetní
   (náležitosti účetního dokladu podle § 11 zákona o účetnictví). Předkontace (MD / D)
   na ní není, středisko vede jednoduché účetnictví.
   Číslo účtu ani e-mail žadatele na ní nejsou.

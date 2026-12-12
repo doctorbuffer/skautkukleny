@@ -618,8 +618,9 @@ function coverSheetName(req) {
 
 /**
  * Účetní košilka (průvodka dokladu) jako HTML pro převod do PDF. Jen pro
- * proplacení a až po proplacení, takže je vyplněná celá: hospodář ji jen
- * podepíše, přiloží originál a předá k zaúčtování.
+ * proplacení, vzniká po schválení a je vyplněná celá: hospodář ji jen
+ * podepíše, přiloží originál a předá k zaúčtování. Datum proplacení a ID
+ * pohybu ve Fio ukáže, jen když už jsou známé (košilka vystavená znovu z menu).
  * Středisko vede jednoduché účetnictví, takže bez předkontace (MD / D).
  * Obsahuje náležitosti účetního dokladu podle § 11 zákona o účetnictví:
  * označení dokladu, obsah a účastníky účetního případu, částku, datum
@@ -643,7 +644,7 @@ function buildCoverSheetHtml(req, opts) {
     .map(function (s) { return e(String(s).trim()).replace(/\n/g, '<br>'); }).join('<br>');
   var prilohy = (opts.prilohy || []).map(function (n) { return '<li>' + e(n) + '</li>'; }).join('');
   var uhrada = row('Způsob úhrady', 'Převodem na účet žadatele, variabilní symbol <b>' + e(req.vs) + '</b>') +
-    row('Proplaceno dne', e(formatCzDate(req.proplacenoDne))) +
+    (req.proplacenoDne ? row('Proplaceno dne', e(formatCzDate(req.proplacenoDne))) : '') +
     (req.fioId ? row('Platba ve Fio', 'ID pohybu ' + e(req.fioId)) : '');
   var schvaleno = req.schvalil
     ? e(req.schvalil) + (req.schvalenoDne ? ', ' + e(formatCzDate(req.schvalenoDne)) : '')

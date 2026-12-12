@@ -1,7 +1,7 @@
 /**
- * Účetní košilka: PDF průvodka účetního dokladu. Jen pro proplacení a až ve
- * stavu Proplaceno (spárování z Fio, tlačítko ve Slacku, ruční změna), aby
- * byla vyplněná celá a hospodář ji jen podepsal. Ručně z menu pro vybraný řádek. Uloží se na Disk (vedle skenů, nebo do
+ * Účetní košilka: PDF průvodka účetního dokladu. Jen pro proplacení, vzniká
+ * po schválení (tlačítko ve Slacku nebo změna stavu v tabulce) a hospodář ji
+ * jen podepíše. Ručně z menu pro vybraný řádek. Uloží se na Disk (vedle skenů, nebo do
  * KOSILKA_FOLDER_ID), odkaz se zapíše do sloupce „Košilka“, PDF jde do Slack
  * vlákna žádosti a volitelně e-mailem na KOSILKA_EMAIL.
  * Obsah viz buildCoverSheetHtml v Lib.js (bez čísla účtu a e-mailu žadatele).
@@ -9,7 +9,7 @@
 
 /** Má se po této změně stavu vystavit košilka? */
 function coverSheetDue(stav, typ) {
-  return stav === STAVY.PROPLACENO && typ === TYPY.PROPLACENI;
+  return stav === STAVY.SCHVALENO && typ === TYPY.PROPLACENI;
 }
 
 /**
@@ -95,7 +95,7 @@ function issueCoverSheet(cfg, sheet, row, req) {
         to: cfg.kosilkaEmails.join(','),
         subject: 'Účetní košilka ' + req.id + ' – ' + req.jmeno +
           (isNaN(req.castka) ? '' : ', ' + formatCzk(req.castka)),
-        body: 'V příloze je účetní košilka k proplacenému dokladu ' + req.id + '.\n' +
+        body: 'V příloze je účetní košilka ke schválenému dokladu ' + req.id + '.\n' +
           'Na Disku: ' + k.url + '\nŘádek v tabulce: ' + req.rowUrl + '\n',
         attachments: [k.blob]
       });
@@ -125,8 +125,8 @@ function coverSheetForActiveRow() {
     ui.alert('Košilka se vystavuje jen k proplacení, ne k platbě kartou.');
     return;
   }
-  if ([STAVY.PROPLACENO, STAVY.ZAUCTOVANO].indexOf(req.stav) === -1) {
-    ui.alert('Košilka se vystavuje až po proplacení (žádost ' + req.id + ' je ve stavu „' +
+  if ([STAVY.SCHVALENO, STAVY.PROPLACENO, STAVY.ZAUCTOVANO].indexOf(req.stav) === -1) {
+    ui.alert('Košilka se vystavuje až po schválení (žádost ' + req.id + ' je ve stavu „' +
       (req.stav || '-') + '“).');
     return;
   }

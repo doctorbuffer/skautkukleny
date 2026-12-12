@@ -275,7 +275,7 @@ Doporučení:
    (případně `SLACK_POST_QR=false`). Platba s VS se pak sama spáruje přes Fio.
    - *Hromadné platby přes Fio API* zatím nedělat (rozhodnutí 12/2026). Kdyby se k nim
      došlo, nahrané příkazy musí podle dokumentace Fio stejně potvrdit oprávněná osoba.
-3. **Účetní košilka** – ✅ kód hotový. Jen u proplacení a až po proplacení (Fio, tlačítko,
+3. **Účetní košilka** – ✅ kód hotový. Jen u proplacení, hned po schválení (tlačítko,
    tabulka) vznikne celá vyplněná PDF průvodka s náležitostmi účetního dokladu a místem pro
    podpisy; hospodář ji jen podepíše. Bez předkontace (MD / D) – středisko vede jednoduché
    účetnictví. U platby kartou se nevystavuje.

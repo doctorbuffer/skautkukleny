@@ -168,7 +168,7 @@ Ikony: 👍 Schváleno · ↩️ Vráceno k doplnění · ⛔ Zamítnuto · ✅ 
 Přidává se k V1 při schválení:
 > 💳 K proplacení: v tabulce menu *Proplácení → QR platby* (platit s VS {VS})
 
-### V6 – Účetní košilka (po proplacení, jen proplacení)
+### V6 – Účetní košilka (po schválení, jen proplacení)
 *Kód:* `Kosilka.js` → `issueCoverSheet`. PDF + komentář:
 > 📄 Účetní košilka {ID} – vytiskni, podepiš, přilož originál dokladu a odevzdej k zaúčtování. [Na Disku]
 
@@ -180,7 +180,7 @@ Když košilku nejde vytvořit:
 
 ### V7 – E-mail s košilkou (jen když je vyplněné `KOSILKA_EMAIL`)
 *Předmět:* Účetní košilka {ID} – {jméno}, {částka}
-> V příloze je účetní košilka k proplacenému dokladu {ID}.
+> V příloze je účetní košilka ke schválenému dokladu {ID}.
 > Na Disku: {odkaz}
 > Řádek v tabulce: {odkaz}
 
@@ -249,16 +249,16 @@ Další texty v dialogu:
 ### T7 – Účetní košilka (PDF)
 *Kód:* `Lib.js` → `buildCoverSheetHtml`. A4, barvy střediska, logo.
 
-Jen pro proplacení, vzniká ve stavu Proplaceno, takže je vyplněná celá.
+Jen pro proplacení, vzniká po schválení a je vyplněná celá.
 
 - **Hlavička:** {ORGANIZACE} · **Účetní košilka** · průvodka účetního dokladu · rámeček *Číslo dokladu {ID}* a *Proplacení výdaje*.
 - **Účetní případ:** Částka · Oddíl · Účel · Výdaj uhradil(a) · Poznámka žadatele · Žádost podána · Schváleno ({kdo}, {datum}).
-- **Úhrada:** Převodem na účet žadatele, variabilní symbol {VS} · Proplaceno dne · Platba ve Fio: ID pohybu {id} *(jen když se spárovala z Fio)*.
+- **Úhrada:** Převodem na účet žadatele, variabilní symbol {VS} · Proplaceno dne a Platba ve Fio: ID pohybu {id} *(jen u košilky vystavené znovu z menu po proplacení)*.
 - **Přílohy:** {počet} soubory v elektronické evidenci (názvy souborů) · Originál dokladu: připojit k této košilce.
 - **Podpisy:** Odpovědný za účetní případ (hospodář) · Odpovědný za zaúčtování (účetní), obojí datum a podpis.
 - **Patička:** Vystaveno automaticky {datum} ze žádosti {ID} ve formuláři Proplacení dokladů. Podepiš, připoj originál účtenky a odevzdej k zaúčtování.
 
-Hlášky z menu *Účetní košilka (vybraný řádek)*: „Košilka se vystavuje jen k proplacení, ne k platbě kartou.“ · „Košilka se vystavuje až po proplacení (žádost {ID} je ve stavu „{stav}“).“ · „Na vybraném řádku není žádost s ID.“
+Hlášky z menu *Účetní košilka (vybraný řádek)*: „Košilka se vystavuje jen k proplacení, ne k platbě kartou.“ · „Košilka se vystavuje až po schválení (žádost {ID} je ve stavu „{stav}“).“ · „Na vybraném řádku není žádost s ID.“
 
 ---
 

@@ -21,7 +21,7 @@
  *   RENAME_ATTACHMENTS     "false" vypne přejmenování příloh
  *   RESPONSES_SHEET_NAME   název listu s odpověďmi (výchozí "Odpovědi formuláře 1")
  *   CARDS_SHEET_NAME       název listu se seznamem střediskových karet (výchozí "Karty")
- *   KOSILKA                "false" vypne účetní košilku (PDF po proplacení žádosti)
+ *   KOSILKA                "false" vypne účetní košilku (PDF po schválení žádosti o proplacení)
  *   KOSILKA_FOLDER_ID      ID složky na Disku pro košilky; bez něj se ukládá vedle
  *                          prvního skenu (složka nahraných souborů formuláře)
  *   KOSILKA_EMAIL          e-maily oddělené čárkou, kam košilku poslat jako přílohu

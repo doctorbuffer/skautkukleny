@@ -214,7 +214,7 @@ function onStatusChanged(cfg, sheet, row, stav, kdo) {
     }
   }
 
-  // Účetní košilka (PDF) po proplacení – Disk, Slack vlákno, KOSILKA_EMAIL. Chyby řeší sama.
+  // Účetní košilka (PDF) po schválení proplacení – Disk, Slack vlákno, KOSILKA_EMAIL. Chyby řeší sama.
   if (cfg.kosilka && coverSheetDue(stav, req.typ)) issueCoverSheet(cfg, sheet, row, req);
 
   // U platby kartou žadatele zajímá jen to, že má doklad doplnit (nebo že ho hospodář neuznal).

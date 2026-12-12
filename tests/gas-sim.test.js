@@ -229,7 +229,29 @@ test('celý tok: formulář → schválení tlačítkem → spárování z Fio',
   assert.equal(Buffer.from(env.calls.uploads[0].getBytes()).subarray(0, 4).toString(), 'GIF8');
   assert.ok(!JSON.stringify(env.calls.slack).includes('2000145399'));
 
-  assert.equal(env.calls.files.length, 0, 'košilka až po proplacení');
+  // Účetní košilka po schválení: celá vyplněná, vedle skenů, odkaz v tabulce, do vlákna po QR.
+  assert.equal(env.calls.files.length, 1);
+  const kos = env.calls.files[0];
+  assert.equal(kos.folder, 'SKENY');
+  assert.equal(kos.name, '2026-0001_jana-testova_vlcata_1161,58Kc_kosilka.pdf');
+  assert.equal(r()[col(env, 'Košilka')], kos.url);
+  const up = env.calls.slack.filter(c => c.method === 'files.completeUploadExternal')[1];
+  assert.match(up.body.initial_comment, /Účetní košilka 2026-0001.*podepiš.*Na Disku/);
+  assert.equal(up.body.thread_ts, '101');
+  const html = pdfText(pdfUploads(env)[0]);
+  assert.match(html, /^%PDF/);
+  assert.match(html, /Účetní košilka/);
+  assert.match(html, /1\u00a0161,58\u00a0Kč/);
+  assert.match(html, /<th>Oddíl<\/th><td>Vlčata/);
+  assert.match(html, /<th>Účel<\/th><td>Potraviny na výpravu/);
+  assert.match(html, /variabilní symbol <b>20260001<\/b>/);
+  assert.ok(!/Proplaceno dne|ID pohybu/.test(html), 'datum proplacení ještě není');
+  assert.match(html, /Jídlo 609,48/);
+  assert.match(html, /Žádost podána<\/th><td>11\. 12\. 2026/);
+  assert.match(html, /Slack: hospodar \(U1\), 11\. 12\. 2026/);
+  assert.match(html, /2026-0001_jana-testova_vlcata_1161,58Kc_01\.jpg/);
+  assert.ok(!/☐|<td>–<\/td>/.test(html), 'nic k doplnění');
+  assert.ok(!html.includes('2000145399') && !html.includes('zadatel@'), 'košilka bez účtu a e-mailu');
 
   // Druhé kliknutí na Schválit (stará zpráva) – odmítnuto.
   click(env, 'schvalit', '2026-0001');
@@ -244,30 +266,7 @@ test('celý tok: formulář → schválení tlačítkem → spárování z Fio',
   const final = env.calls.slack.find(c => c.method === 'chat.update');
   assert.equal(final.body.blocks.find(b => b.type === 'actions'), undefined);
 
-  // Účetní košilka po proplacení: celá vyplněná, vedle skenů, odkaz v tabulce, do vlákna.
-  assert.equal(env.calls.files.length, 1);
-  const kos = env.calls.files[0];
-  assert.equal(kos.folder, 'SKENY');
-  assert.equal(kos.name, '2026-0001_jana-testova_vlcata_1161,58Kc_kosilka.pdf');
-  assert.equal(r()[col(env, 'Košilka')], kos.url);
-  const up = env.calls.slack.find(c => c.method === 'files.completeUploadExternal');
-  assert.match(up.body.initial_comment, /Účetní košilka 2026-0001.*podepiš.*Na Disku/);
-  assert.equal(up.body.thread_ts, '101');
-  const html = pdfText(pdfUploads(env)[0]);
-  assert.match(html, /^%PDF/);
-  assert.match(html, /Účetní košilka/);
-  assert.match(html, /1\u00a0161,58\u00a0Kč/);
-  assert.match(html, /<th>Oddíl<\/th><td>Vlčata/);
-  assert.match(html, /<th>Účel<\/th><td>Potraviny na výpravu/);
-  assert.match(html, /variabilní symbol <b>20260001<\/b>/);
-  assert.match(html, /Proplaceno dne<\/th><td>10\. 12\. 2026/);
-  assert.match(html, /ID pohybu 999/);
-  assert.match(html, /Jídlo 609,48/);
-  assert.match(html, /Žádost podána<\/th><td>11\. 12\. 2026/);
-  assert.match(html, /Slack: hospodar \(U1\), 11\. 12\. 2026/);
-  assert.match(html, /2026-0001_jana-testova_vlcata_1161,58Kc_01\.jpg/);
-  assert.ok(!/☐|<td>–<\/td>/.test(html), 'nic k doplnění');
-  assert.ok(!html.includes('2000145399') && !html.includes('zadatel@'), 'košilka bez účtu a e-mailu');
+  assert.equal(env.calls.files.length, 1, 'po proplacení žádná další košilka');
 });
 
 test('varování ve vlákně: špatný účet, nesedící součet, chybí příloha', () => {
@@ -319,7 +318,7 @@ test('QR dialog ukáže jen schválené žádosti a účet nikdy nejde do Slacku
   click(env, 'schvalit', '2026-0001');
   click(env, 'schvalit', '2026-0002');
   assert.equal(qrUploads(env).length, 1, 'QR jen pro platný účet');
-  assert.equal(pdfUploads(env).length, 0, 'košilka až po proplacení');
+  assert.equal(pdfUploads(env).length, 2, 'košilka i bez platného účtu');
   const vlakno = env.calls.slack.filter(c => c.body.thread_ts).map(c => c.body.text).join('\n');
   assert.match(vlakno, /QR platbu nejde vytvořit/);
 
@@ -446,8 +445,6 @@ test('košilka: e-mail na KOSILKA_EMAIL, složka z nastavení, znovu vystavená 
   const row = submit(env, { 'E-mailová adresa': 'a@example.invalid', 'Jméno a Příjmení ': 'Petr <b>Test</b>',
     'Číslo účtu ': '19-2000145399/0800', 'Celkem žádám o proplacení': '50', 'Oddíl': 'Skauti' });
   click(env, 'schvalit', '2026-0001');
-  assert.equal(env.calls.files.length, 0);
-  click(env, 'proplaceno', '2026-0001');
   assert.equal(env.calls.files[0].folder, 'FOLDER1');
   const m = env.calls.mail.find(x => x.to === 'ucetni@example.invalid');
   assert.match(m.subject, /Účetní košilka 2026-0001 – Petr <b>Test<\/b>, 50\sKč/);
@@ -460,8 +457,11 @@ test('košilka: e-mail na KOSILKA_EMAIL, složka z nastavení, znovu vystavená 
     getActiveRange: () => ({ getRow: () => row }) });
   env.ctx.SpreadsheetApp.getActive = ((orig) => () => Object.assign(orig(), { toast() {} }))(env.ctx.SpreadsheetApp.getActive);
   env.sheet.getRange(row, col(env, 'Košilka') + 1).setValue('https://drive.google.com/file/d/1StaraKosilka123/view');
+  click(env, 'proplaceno', '2026-0001');
+  assert.equal(env.calls.files.length, 1, 'proplacení košilku nevystaví znovu');
   env.ctx.coverSheetForActiveRow();
   assert.equal(env.calls.files.length, 2);
+  assert.match(pdfText(env.calls.files[1].blob), /Proplaceno dne<\/th><td>11\. 12\. 2026/);
   assert.deepEqual(env.calls.trashed, [['1StaraKosilka123', true]]);
   assert.equal(env.sheet.data[row - 1][col(env, 'Košilka')], env.calls.files[1].url);
 });
@@ -479,7 +479,7 @@ test('KOSILKA=false: žádné PDF; vrácení ani zamítnutí košilku nevystaví
   assert.equal(env2.calls.files.length, 0);
 });
 
-test('košilka z menu: jen pro proplacené žádosti, ne pro kartu', () => {
+test('košilka z menu: jen pro schválené žádosti o proplacení, ne pro kartu', () => {
   const env = loadScript(PROPS, () => { throw new Error(); });
   const row = submit(env, { 'Jméno a Příjmení ': 'A', 'Číslo účtu ': '19-2000145399/0800',
     'Celkem žádám o proplacení': '10' });
@@ -488,7 +488,7 @@ test('košilka z menu: jen pro proplacené žádosti, ne pro kartu', () => {
   env.ctx.SpreadsheetApp.getActiveSheet = () => Object.assign({}, env.sheet, {
     getActiveRange: () => ({ getRow: () => active }) });
   env.ctx.coverSheetForActiveRow();
-  assert.match(env.calls.dialogs.pop().alert, /až po proplacení.*Podáno/);
+  assert.match(env.calls.dialogs.pop().alert, /až po schválení.*Podáno/);
   active = row2;
   env.ctx.coverSheetForActiveRow();
   assert.match(env.calls.dialogs.pop().alert, /jen k proplacení/);
