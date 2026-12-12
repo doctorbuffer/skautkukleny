@@ -53,6 +53,12 @@ function doPost(e) {
         return ok;
       }
       var aktualni = String(sheet.getRange(row, cols['Stav']).getValue() || STAVY.PODANO);
+      var typ = readRequest(sheet, row).typ;
+      if (!actionAllowedForType(act.actionKey, typ)) {
+        slackEphemeral(act.responseUrl, 'Akci „' + akce.label + '“ nejde u žádosti ' + act.id +
+          ' (' + typ + ') provést.');
+        return ok;
+      }
       if (akce.from.indexOf(aktualni) === -1) {
         slackEphemeral(act.responseUrl, 'Žádost ' + act.id + ' už je ve stavu „' + aktualni +
           '“, akci „' + akce.label + '“ nelze provést.');
@@ -60,7 +66,7 @@ function doPost(e) {
       }
       var dnes = Utilities.formatDate(new Date(), 'Europe/Prague', 'yyyy-MM-dd');
       sheet.getRange(row, cols['Stav']).setValue(akce.stav);
-      if (akce.stav === STAVY.SCHVALENO) {
+      if (akce.stav === STAVY.SCHVALENO || akce.stav === STAVY.PRIJATO) {
         sheet.getRange(row, cols['Schválil']).setValue('Slack: ' + act.userName + ' (' + act.userId + ')');
         sheet.getRange(row, cols['Schváleno dne']).setValue(dnes);
       }

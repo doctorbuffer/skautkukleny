@@ -56,6 +56,7 @@ function setupSheet() {
   barvy[STAVY.ZAMITNUTO] = '#f4cccc';
   barvy[STAVY.PROPLACENO] = '#d9ead3';
   barvy[STAVY.ZAUCTOVANO] = '#b6d7a8';
+  barvy[STAVY.PRIJATO] = '#d9ead3';
   var rules = sheet.getConditionalFormatRules().filter(function (r) {
     return !r.getRanges().some(function (rg) { return rg.getColumn() === cols['Stav']; });
   });
@@ -109,6 +110,20 @@ function backfillIds() {
   SpreadsheetApp.getActive().toast('Doplněno ID: ' + count, 'Proplácení');
 }
 
+/**
+ * Seznam střediskových karet z listu „Karty“ ([{last4, oznaceni}]).
+ * Když list chybí, vrací [] a karta se proti seznamu neověřuje.
+ * Výsledek se pamatuje do konce běhu skriptu.
+ */
+var kartyCache_ = null;
+function readCards(cfg) {
+  if (kartyCache_) return kartyCache_;
+  var sheet = SpreadsheetApp.getActive().getSheetByName(cfg.cardsSheetName);
+  if (!sheet || sheet.getLastRow() < 1) return (kartyCache_ = []);
+  var values = sheet.getRange(1, 1, sheet.getLastRow(), Math.max(sheet.getLastColumn(), 1)).getValues();
+  return (kartyCache_ = parseCards(values));
+}
+
 /** Načte žádost z řádku tabulky (pro překreslení Slack zprávy a e-maily). */
 function readRequest(sheet, row) {
   var cols = ensureAdminColumns(sheet);
@@ -134,8 +149,11 @@ function readRequest(sheet, row) {
     oddil: get(OTAZKY.oddil),
     akce: get(OTAZKY.akce),
     doklady: get(OTAZKY.doklady),
+    typ: requestType(get(OTAZKY.zpusobUhrady)),
+    karta: get(OTAZKY.karta),
     rowUrl: rowUrl(sheet, row)
   };
+  req.karty = req.typ === TYPY.KARTA ? readCards(getConfig()) : null;
   req.pocetSkenu = extractDriveIds(get(OTAZKY.skeny)).length;
   req.varovani = computeWarnings(req);
   return req;

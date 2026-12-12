@@ -179,3 +179,36 @@ test('normalizeSlackIds toleruje uvozovky, @, mezery a neviditelné znaky', () =
   assert.deepEqual(L.normalizeSlackIds(''), []);
   assert.deepEqual(L.normalizeSlackIds(undefined), []);
 });
+
+test('requestType: karta podle odpovědi, jinak proplacení (i prázdná u starších)', () => {
+  assert.equal(L.requestType('Střediskovou kartou – jen odevzdávám doklad'), L.TYPY.KARTA);
+  assert.equal(L.requestType('Vlastními penězi – žádám o proplacení'), L.TYPY.PROPLACENI);
+  assert.equal(L.requestType(''), L.TYPY.PROPLACENI);
+  assert.equal(L.requestType(undefined), L.TYPY.PROPLACENI);
+});
+
+test('cardLast4 a parseCards', () => {
+  assert.equal(L.cardLast4('…1234 – Vlčata'), '1234');
+  assert.equal(L.cardLast4('Karta 2026 …0042'), '0042');
+  assert.equal(L.cardLast4(42), '0042'); // tabulka z "0042" udělá číslo
+  assert.equal(L.cardLast4('12345'), '2345'); // poslední čtyřčíslí
+  assert.equal(L.cardLast4('bez čísla'), '');
+  assert.deepEqual(L.parseCards([['Označení', 'Poslední 4 číslice'], ['Vlčata', 1234], ['', ''], ['Hosp.', 42]]),
+    [{ last4: '1234', oznaceni: 'Vlčata' }, { last4: '0042', oznaceni: 'Hosp.' }]);
+  assert.deepEqual(L.parseCards([['1234', 'Vlčata'], ['5678', 'Skauti']]).map(k => k.last4), ['1234', '5678']);
+  assert.deepEqual(L.parseCards([]), []);
+});
+
+test('tlačítka a varování podle typu žádosti', () => {
+  const S = L.STAVY;
+  assert.deepEqual(L.actionsForState(S.PODANO, L.TYPY.KARTA), ['prijmout', 'vratit']);
+  assert.deepEqual(L.actionsForState(S.VRACENO, L.TYPY.KARTA), ['prijmout']);
+  assert.deepEqual(L.actionsForState(S.PRIJATO, L.TYPY.KARTA), []);
+  assert.deepEqual(L.actionsForState(S.PODANO), ['schvalit', 'vratit', 'zamitnout']);
+  assert.deepEqual(L.actionsForState(S.SCHVALENO, L.TYPY.KARTA), []);
+  const w = L.computeWarnings({ typ: L.TYPY.KARTA, castka: 10, karta: '…1234', karty: [{ last4: '1234' }],
+    pocetSkenu: 1, ucet: '' });
+  assert.deepEqual(w, []);
+  assert.equal(L.attachmentName('2026-0001', 'A', 'Skauti', 500, 0, 'x.pdf', 'KARTA'),
+    '2026-0001_a_skauti_KARTA_500Kc_01.pdf');
+});

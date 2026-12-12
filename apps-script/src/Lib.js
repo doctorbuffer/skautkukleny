@@ -10,7 +10,19 @@ var STAVY = {
   VRACENO: 'Vráceno k doplnění',
   ZAMITNUTO: 'Zamítnuto',
   PROPLACENO: 'Proplaceno',
-  ZAUCTOVANO: 'Zaúčtováno'
+  ZAUCTOVANO: 'Zaúčtováno',
+  /** Jen doklady placené střediskovou kartou: hospodář zkontroloval doklad. */
+  PRIJATO: 'Doklad přijat'
+};
+
+/**
+ * Typ žádosti podle otázky „Způsob úhrady“.
+ * PROPLACENI: žadatel platil z vlastního, středisko mu peníze vrátí.
+ * KARTA: platil střediskovou kartou, jen odevzdává doklad – nic se neproplácí.
+ */
+var TYPY = {
+  PROPLACENI: 'Proplacení',
+  KARTA: 'Karta'
 };
 
 /** Sloupce, které skript přidává za odpovědi formuláře. */
@@ -37,11 +49,63 @@ var OTAZKY = {
   jmeno: ['Jméno a Příjmení', 'Jméno a příjmení'],
   ucet: ['Číslo účtu'],
   doklady: ['Doklady'],
-  castka: ['Celkem žádám o proplacení'],
+  castka: ['Celková částka', 'Celkem žádám o proplacení'],
   skeny: ['Doklady (čitelný sken/fotka)'],
   oddil: ['Oddíl', 'Účel', 'Oddíl (případně napiš "středisko")'],
-  akce: ['Akce / dotace', 'Akce']
+  akce: ['Akce / dotace', 'Akce'],
+  zpusobUhrady: ['Způsob úhrady', 'Jak jsi platil(a)?'],
+  karta: ['Která karta', 'Karta']
 };
+
+/** Sloupce listu „Karty“ (seznam střediskových karet). */
+var KARTY_SLOUPCE = {
+  cislo: ['Poslední 4 číslice', 'Číslo karty', 'Karta'],
+  oznaceni: ['Označení', 'Popis', 'Držitel']
+};
+
+/**
+ * Typ žádosti z odpovědi na „Způsob úhrady“. Odpověď obsahující „kart“
+ * (např. „Střediskovou kartou – jen odevzdávám doklad“) = KARTA, cokoli jiného
+ * včetně prázdné odpovědi (starší žádosti) = PROPLACENI.
+ */
+function requestType(zpusobUhrady) {
+  return /kart/.test(normalizeHeader(zpusobUhrady)) ? TYPY.KARTA : TYPY.PROPLACENI;
+}
+
+/**
+ * Poslední čtyřčíslí karty z textu („…1234 – Vlčata“ -> "1234",
+ * číslo 123 z tabulky -> "0123"). Vrací '' když v textu není.
+ */
+function cardLast4(value) {
+  if (typeof value === 'number') return String(value).padStart(4, '0').slice(-4);
+  var all = String(value == null ? '' : value).match(/\d{4}(?!\d)/g);
+  return all ? all[all.length - 1] : '';
+}
+
+/**
+ * Rozebere hodnoty listu „Karty“ (první řádek = záhlaví) na [{last4, oznaceni}].
+ * Bez známého záhlaví bere čísla z prvního sloupce a označení z druhého.
+ * Řádky bez čtyřčíslí přeskočí.
+ */
+function parseCards(values) {
+  if (!values || !values.length) return [];
+  var header = values[0].map(function (h) { return h == null ? '' : String(h); });
+  var cCol = findColumn(header, KARTY_SLOUPCE.cislo);
+  var oCol = findColumn(header, KARTY_SLOUPCE.oznaceni);
+  var rows = values.slice(1);
+  if (cCol === -1) {
+    cCol = 0;
+    if (oCol === -1) oCol = 1;
+    if (cardLast4(values[0][0])) rows = values; // záhlaví chybí, první řádek je karta
+  }
+  var out = [];
+  rows.forEach(function (r) {
+    var last4 = cardLast4(r[cCol]);
+    if (!last4) return;
+    out.push({ last4: last4, oznaceni: oCol === -1 ? '' : String(r[oCol] == null ? '' : r[oCol]).trim() });
+  });
+  return out;
+}
 
 function stripDiacritics(s) {
   return String(s).normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -220,14 +284,18 @@ function slug(s) {
   return stripDiacritics(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
 
-/** Název přílohy: 2026-0183_jana-novakova_vlcata_1161,58Kc_01.jpg */
-function attachmentName(id, jmeno, oddil, amount, index, originalName) {
+/**
+ * Název přílohy: 2026-0183_jana-novakova_vlcata_1161,58Kc_01.jpg,
+ * u platby kartou (znacka = 'KARTA'): 2026-0190_jana-novakova_vlcata_KARTA_500Kc_01.jpg
+ */
+function attachmentName(id, jmeno, oddil, amount, index, originalName, znacka) {
   var ext = '';
   var m = /\.([A-Za-z0-9]{1,5})$/.exec(String(originalName || ''));
   if (m) ext = '.' + m[1].toLowerCase();
   var castka = isNaN(amount) ? '' : '_' + String(amount).replace('.', ',') + 'Kc';
   var osoba = slug(jmeno).slice(0, 40).replace(/-+$/, '');
-  return id + '_' + (osoba ? osoba + '_' : '') + (slug(oddil) || 'nezarazeno') + castka + '_' +
+  return id + '_' + (osoba ? osoba + '_' : '') + (slug(oddil) || 'nezarazeno') +
+    (znacka ? '_' + znacka : '') + castka + '_' +
     String(index + 1).padStart(2, '0') + ext;
 }
 
@@ -238,9 +306,12 @@ function slackEscape(s) {
 
 /**
  * Kontroly žádosti. Výsledky se ukazují jen jako varování ve Slack zprávě,
- * žádost se přijme vždy. req: {castka, doklady, ucet, pocetSkenu}
+ * žádost se přijme vždy.
+ * req: {typ, castka, doklady, ucet, pocetSkenu, karta, karty}
+ * karty = seznam z listu „Karty“ ([{last4}]); null/prázdný = karta se neověřuje.
  */
 function computeWarnings(req) {
+  var karta = req.typ === TYPY.KARTA;
   var out = [];
   if (isNaN(req.castka)) out.push('Celkovou částku nejde přečíst jako číslo.');
   var soucet = sumAmountsInText(req.doklady);
@@ -248,8 +319,19 @@ function computeWarnings(req) {
     out.push('Součet položek v popisu (' + formatCzk(soucet) +
       ') nesedí s celkovou částkou (' + formatCzk(req.castka) + ').');
   }
-  if (!validateCzAccount(req.ucet).ok) out.push('Číslo účtu neprošlo kontrolou – ověř v tabulce.');
-  if (!req.pocetSkenu) out.push('Žádost nemá přiložený doklad.');
+  if (karta) {
+    var last4 = cardLast4(req.karta);
+    if (!last4) {
+      out.push('Není vybraná karta.');
+    } else if (req.karty && req.karty.length &&
+      !req.karty.some(function (k) { return k.last4 === last4; })) {
+      out.push('Karta …' + last4 + ' není v listu Karty.');
+    }
+    if (!req.pocetSkenu) out.push('Chybí sken dokladu – u platby kartou je to jediný podklad pro účetnictví.');
+  } else {
+    if (!validateCzAccount(req.ucet).ok) out.push('Číslo účtu neprošlo kontrolou – ověř v tabulce.');
+    if (!req.pocetSkenu) out.push('Žádost nemá přiložený doklad.');
+  }
   return out;
 }
 
@@ -260,8 +342,13 @@ function computeWarnings(req) {
  */
 function buildSlackMessages(req) {
   var castka = isNaN(req.castka) ? '(neplatná částka)' : formatCzk(req.castka);
-  var main = '🧾 *' + slackEscape(req.id) + '* · ' + slackEscape(req.jmeno) +
-    ' žádá o proplacení *' + castka + '*' +
+  var main = req.typ === TYPY.KARTA
+    ? '💳 *' + slackEscape(req.id) + '* · ' + slackEscape(req.jmeno) +
+      ' odevzdává doklad k platbě kartou ' + slackEscape(req.karta || '(karta neuvedena)') +
+      ' · *' + castka + '*'
+    : '🧾 *' + slackEscape(req.id) + '* · ' + slackEscape(req.jmeno) +
+      ' žádá o proplacení *' + castka + '*';
+  main = main +
     ' · ' + slackEscape(req.oddil || 'účel neuveden') +
     (req.akce ? ' · ' + slackEscape(req.akce) : '');
   var lines = [];
@@ -282,24 +369,39 @@ function buildSlackMessages(req) {
 /**
  * Tlačítka ve Slack zprávě. `from` = ve kterých stavech se tlačítko ukazuje
  * (a ve kterých je akce povolená – kontroluje se i při kliknutí).
+ * `typ` = jen pro daný typ žádosti; bez `typ` pro oba.
  */
 var SLACK_AKCE = {
-  schvalit: { label: 'Schválit', stav: STAVY.SCHVALENO, from: [STAVY.PODANO, STAVY.VRACENO], style: 'primary' },
+  schvalit: {
+    label: 'Schválit', stav: STAVY.SCHVALENO, from: [STAVY.PODANO, STAVY.VRACENO], style: 'primary',
+    typ: TYPY.PROPLACENI
+  },
+  prijmout: {
+    label: 'Doklad v pořádku', stav: STAVY.PRIJATO, from: [STAVY.PODANO, STAVY.VRACENO], style: 'primary',
+    typ: TYPY.KARTA
+  },
   vratit: { label: 'Vrátit k doplnění', stav: STAVY.VRACENO, from: [STAVY.PODANO] },
   zamitnout: {
     label: 'Zamítnout', stav: STAVY.ZAMITNUTO, from: [STAVY.PODANO, STAVY.VRACENO], style: 'danger',
-    confirm: 'Opravdu zamítnout žádost? Žadatel dostane e-mail.'
+    confirm: 'Opravdu zamítnout žádost? Žadatel dostane e-mail.', typ: TYPY.PROPLACENI
   },
   proplaceno: {
     label: 'Označit jako proplacené', stav: STAVY.PROPLACENO, from: [STAVY.SCHVALENO],
-    confirm: 'Platba byla odeslána? Pokud jsi platil(a) s VS žádosti, označí se to samo po spárování s Fio.'
+    confirm: 'Platba byla odeslána? Pokud jsi platil(a) s VS žádosti, označí se to samo po spárování s Fio.',
+    typ: TYPY.PROPLACENI
   }
 };
 var SLACK_ACTION_PREFIX = 'proplaceni_';
 
-function actionsForState(stav) {
+/** Je akce povolená pro daný typ žádosti? Prázdný typ = PROPLACENI. */
+function actionAllowedForType(key, typ) {
+  var a = SLACK_AKCE[key];
+  return !!a && (!a.typ || a.typ === (typ || TYPY.PROPLACENI));
+}
+
+function actionsForState(stav, typ) {
   return Object.keys(SLACK_AKCE).filter(function (k) {
-    return SLACK_AKCE[k].from.indexOf(stav) !== -1;
+    return SLACK_AKCE[k].from.indexOf(stav) !== -1 && actionAllowedForType(k, typ);
   });
 }
 
@@ -324,7 +426,7 @@ function buildRequestBlocks(req, stav, stavInfo) {
       }]
     }
   ];
-  var akce = actionsForState(stav || STAVY.PODANO);
+  var akce = actionsForState(stav || STAVY.PODANO, req.typ);
   if (akce.length) {
     blocks.push({
       type: 'actions',
@@ -485,7 +587,9 @@ function matchPayments(requests, transactions) {
 
 if (typeof module !== 'undefined') {
   module.exports = {
-    STAVY: STAVY, SPRAVNI_SLOUPCE: SPRAVNI_SLOUPCE, OTAZKY: OTAZKY,
+    STAVY: STAVY, TYPY: TYPY, SPRAVNI_SLOUPCE: SPRAVNI_SLOUPCE, OTAZKY: OTAZKY,
+    requestType: requestType, cardLast4: cardLast4, parseCards: parseCards,
+    actionAllowedForType: actionAllowedForType,
     normalizeHeader: normalizeHeader, findColumn: findColumn, namedValue: namedValue,
     parseAmount: parseAmount, formatCzk: formatCzk,
     validateCzAccount: validateCzAccount, czAccountToIban: czAccountToIban, buildSpayd: buildSpayd,
