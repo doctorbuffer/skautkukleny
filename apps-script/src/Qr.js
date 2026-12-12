@@ -97,7 +97,6 @@ function buildQrDialogHtml(items) {
       '<tr><td>Účet</td><td>' + htmlEscape(r.ucet) + '</td></tr>' +
       '<tr><td>VS</td><td>' + htmlEscape(r.vs) + '</td></tr>' +
       '<tr><td>Účel</td><td>' + htmlEscape(r.oddil) + '</td></tr>' +
-      (r.akce ? '<tr><td>Akce / dotace</td><td>' + htmlEscape(r.akce) + '</td></tr>' : '') +
       '<tr><td>Schválil</td><td>' + htmlEscape(r.schvalil) + '</td></tr>' +
       '</table></div></div>';
   }).join('');

@@ -10,7 +10,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const HEADERS = ['Časová značka', 'E-mailová adresa', 'Jméno a Příjmení ', 'Číslo účtu ', 'Doklady',
-  'Celkem žádám o proplacení', 'Doklady (čitelný sken/fotka)', 'Oddíl', 'Akce / dotace',
+  'Celkem žádám o proplacení', 'Doklady (čitelný sken/fotka)', 'Oddíl',
   'Způsob úhrady', 'Která karta'];
 
 const KARTOU = 'Střediskovou kartou – jen odevzdávám doklad';
@@ -157,7 +157,7 @@ test('celý tok: formulář → schválení tlačítkem → spárování z Fio',
   const row = submit(env, {
     'E-mailová adresa': 'zadatel@example.invalid', 'Jméno a Příjmení ': 'Jana Testová',
     'Číslo účtu ': '19-2000145399/0800', 'Doklady': 'Jídlo 609,48\nJídlo 492,30\nJídlo 59,80',
-    'Celkem žádám o proplacení': '1161,58', 'Oddíl': 'Vlčata', 'Akce / dotace': 'Podzimky 2026',
+    'Celkem žádám o proplacení': '1161,58', 'Oddíl': 'Vlčata',
     'Doklady (čitelný sken/fotka)': 'https://drive.google.com/open?id=1AbCdEfGhIjKlMn'
   });
   const r = () => env.sheet.data[row - 1];

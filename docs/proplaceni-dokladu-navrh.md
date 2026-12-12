@@ -31,7 +31,7 @@ formuláře proto odvozuji jen z dat v tabulce.
   - proplacení se dnes potvrzuje tlačítkem ve Slack workflow.
 - **Banka:** Fio, API je k dispozici.
 - **Účetnictví:** Skeleton ESO.
-- **Členění výdajů:** podle oddílu a podle akce / dotace.
+- **Členění výdajů:** podle oddílu. *(Otázku „Akce / dotace“ jsme nakonec vypustili, formulář ani skript ji nepoužívají.)*
 
 ---
 
@@ -42,7 +42,7 @@ formuláře proto odvozuji jen z dat v tabulce.
 | # | Nález | Doporučení |
 |---|---|---|
 | K1 | **Slack bot token je natvrdo v kódu skriptu** (a ve všech jeho uložených verzích). | Token **zrušit a vydat nový**, uložit do *Script Properties*. Smazat ho jen z kódu nestačí, zůstává v historii verzí. |
-| K2 | **Do Slacku se posílají osobní údaje:** datum narození, bydliště, číslo účtu, e-mail. Vidí je celý kanál a zůstávají v historii. | Ve Slacku jen ID, jméno, částka, oddíl, akce a popis. Údaje zůstanou jen v tabulce s omezeným přístupem. *(hotovo v novém skriptu)* |
+| K2 | **Do Slacku se posílají osobní údaje:** datum narození, bydliště, číslo účtu, e-mail. Vidí je celý kanál a zůstávají v historii. | Ve Slacku jen ID, jméno, částka, oddíl a popis. Údaje zůstanou jen v tabulce s omezeným přístupem. *(hotovo v novém skriptu)* |
 | K3 | **Datum narození a trvalé bydliště se sbírají zbytečně** (viz rešerše v části 3). | Z formuláře vypustit. |
 
 ### 🟠 Důležité
@@ -126,7 +126,6 @@ Přidat nebo upravit:
 | Otázka | Typ | Poznámka |
 |---|---|---|
 | `Oddíl` | rozbalovací seznam | Benjamínci, Vlčata, Světlušky, Skauti, Skautky, Roveři, Vodáci, Středisko… |
-| `Akce / dotace` | rozbalovací seznam + „Jiné“ | např. Tábor 2027, Podzimky 2026, provozní dotace MŠMT… Seznam spravuje hospodář. |
 | `Číslo účtu` | krátká odpověď s validací regulárním výrazem | `^(\d{1,6}-)?\d{2,10}\/\d{4}$`; modulo 11 navíc kontroluje skript |
 | `Celkem žádám o proplacení` | krátká odpověď, validace *Číslo* | |
 | `Doklady` | odstavec | Nápověda: „Každý doklad na řádek: co konkrétně, částka. Nepište jen ‚Potraviny‘ – u dotací to nestačí.“ |
@@ -154,7 +153,7 @@ doklad. Nic se mu neproplácí.
 | 1 | Jméno a příjmení, e-mail, **`Způsob úhrady`** (výběr z možností): „Vlastními penězi – žádám o proplacení“ / „Střediskovou kartou – jen odevzdávám doklad“ | *Přejít na sekci podle odpovědi* |
 | 2a – Proplacení | `Číslo účtu` | na sekci 3 |
 | 2b – Karta | **`Která karta`** (rozbalovací seznam, např. „…1234 – Vlčata“) | na sekci 3 |
-| 3 – Společné | `Oddíl`, `Akce / dotace`, `Doklady`, **`Celková částka`** (přejmenováno z „Celkem žádám o proplacení“), sken, čestné prohlášení | odeslat |
+| 3 – Společné | `Oddíl`, `Doklady`, **`Celková částka`** (přejmenováno z „Celkem žádám o proplacení“), sken, čestné prohlášení | odeslat |
 
 - Skript pozná kartu podle slova „kart“ v odpovědi na *Způsob úhrady*. Prázdná odpověď
   (starší žádosti) znamená proplacení.
@@ -205,8 +204,7 @@ v cizí měně zůstanou k ručnímu spárování.
   `Proplaceno dne`, `VS`, `Fio ID pohybu`, `Slack ts`, `Poznámka hospodáře`.
 - Upravovat je smí jen `APPROVERS`.
 - **Doporučeno ručně:**
-  - list *Přehled* s kontingenční tabulkou (neproplaceno celkem, výdaje podle oddílu
-    a podle akce / dotace),
+  - list *Přehled* s kontingenční tabulkou (neproplaceno celkem, výdaje podle oddílu),
   - testovací řádky přesunout do listu *Archiv-test*.
 
 ### Proplácení přes Fio
@@ -226,7 +224,7 @@ v cizí měně zůstanou k ručnímu spárování.
 | Import dokladů | Ve veřejné dokumentaci jsem **nenašel** import dokladů ze souboru ani API. Aplikace je za přihlášením. |
 
 Doporučení:
-- číselníky formuláře (oddíl, akce / dotace) **pojmenovat stejně jako v ESO**, aby šlo účtovat
+- číselník oddílů ve formuláři **pojmenovat stejně jako v ESO**, aby šlo účtovat
   bez překládání,
 - oddíly nejspíš odpovídají „střediskům“ v ESO – ověřit v aplikaci,
 - ověřit v ESO (demo účet nebo dotaz na podporu Skeletonu), zda jde importovat doklady nebo

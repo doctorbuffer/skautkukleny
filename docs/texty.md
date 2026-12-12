@@ -26,7 +26,6 @@ Odesílá je účet vlastníka skriptu přes `MailApp`. Vypnout je jde vlastnost
 > Číslo žádosti: {ID}
 > Částka: {částka, např. 1 161,58 Kč}
 > Účel: {účel}
-> Akce / dotace: {akce} ← *řádek jen když je vyplněná*
 > Počet příloh: {počet}
 >
 > Až bude žádost schválena a proplacena, dáme ti vědět e-mailem. Platba přijde s variabilním symbolem {VS}.
@@ -46,7 +45,6 @@ Odesílá je účet vlastníka skriptu přes `MailApp`. Vypnout je jde vlastnost
 > Karta: {karta, např. …1234 – Vlčata}
 > Částka: {částka}
 > Účel: {účel}
-> Akce / dotace: {akce} ← *řádek jen když je vyplněná*
 > Počet příloh: {počet}
 >
 > Kdyby s dokladem něco nebylo v pořádku, ozveme se ti.
@@ -88,7 +86,7 @@ Jedna zpráva v kanálu, překresluje se při každé změně stavu. *Kód:* `Li
 `buildSlackMessages`, `buildRequestBlocks`.
 
 ### S1 – Zpráva
-> 🧾 *{ID}* · {jméno} žádá o proplacení *{částka}* · {účel nebo „účel neuveden“} · {akce} ← *akce jen když je vyplněná*
+> 🧾 *{ID}* · {jméno} žádá o proplacení *{částka}* · {účel nebo „účel neuveden“}
 >
 > *Doklady:*
 > {text dokladů z formuláře; nad 2 400 znaků se zkrátí a skončí „… (zkráceno, celé v tabulce)“}
@@ -98,10 +96,10 @@ Jedna zpráva v kanálu, překresluje se při každé změně stavu. *Kód:* `Li
 > Stav: *{stav}* · {kdo, datum} · VS {VS} ← *„kdo, datum“ až po první změně stavu*
 
 Platba kartou má jiný začátek:
-> 💳 *{ID}* · {jméno} odevzdává doklad k platbě kartou {karta nebo „(karta neuvedena)“} · *{částka}* · {účel} · {akce}
+> 💳 *{ID}* · {jméno} odevzdává doklad k platbě kartou {karta nebo „(karta neuvedena)“} · *{částka}* · {účel}
 
 Text notifikace (náhled v upozornění na mobilu):
-`🧾 *{ID}* · {jméno} žádá o proplacení *{částka}* · {účel} · {akce} – {stav}`
+`🧾 *{ID}* · {jméno} žádá o proplacení *{částka}* · {účel} – {stav}`
 
 ### S2 – Tlačítka
 
@@ -205,7 +203,7 @@ Spárovat platby z Fio · Instalovat triggery.
 Ke každé žádosti:
 - QR kód,
 - nadpis `{ID} · {částka}`,
-- řádky Příjemce, Účet, VS, Účel, Akce / dotace, Schválil.
+- řádky Příjemce, Účet, VS, Účel, Schválil.
 
 Další texty v dialogu:
 

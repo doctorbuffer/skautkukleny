@@ -70,7 +70,6 @@ function onFormSubmit(e) {
       ucet: namedValue(nv, OTAZKY.ucet),
       castka: parseAmount(namedValue(nv, OTAZKY.castka)),
       oddil: namedValue(nv, OTAZKY.oddil),
-      akce: namedValue(nv, OTAZKY.akce),
       doklady: namedValue(nv, OTAZKY.doklady),
       skeny: extractDriveIds(namedValue(nv, OTAZKY.skeny)),
       karta: namedValue(nv, OTAZKY.karta),
@@ -118,7 +117,6 @@ function sendConfirmationEmail(req) {
         'Karta: ' + (req.karta || '(neuvedena)') + '\n' +
         'Částka: ' + (isNaN(req.castka) ? '(neuvedena)' : formatCzk(req.castka)) + '\n' +
         'Účel: ' + (req.oddil || '-') + '\n' +
-        (req.akce ? 'Akce / dotace: ' + req.akce + '\n' : '') +
         'Počet příloh: ' + req.pocetSkenu + '\n\n' +
         'Kdyby s dokladem něco nebylo v pořádku, ozveme se ti.\n\n' +
         'Účetní tým'
@@ -132,7 +130,6 @@ function sendConfirmationEmail(req) {
       'Číslo žádosti: ' + req.id + '\n' +
       'Částka: ' + (isNaN(req.castka) ? '(neuvedena)' : formatCzk(req.castka)) + '\n' +
       'Účel: ' + (req.oddil || '-') + '\n' +
-      (req.akce ? 'Akce / dotace: ' + req.akce + '\n' : '') +
       'Počet příloh: ' + req.pocetSkenu + '\n\n' +
       'Až bude žádost schválena a proplacena, dáme ti vědět e-mailem. ' +
       'Platba přijde s variabilním symbolem ' + idToVs(req.id) + '.\n\n' +

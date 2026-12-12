@@ -147,7 +147,6 @@ function readRequest(sheet, row) {
     ucet: get(OTAZKY.ucet),
     castka: parseAmount(get(OTAZKY.castka)),
     oddil: get(OTAZKY.oddil),
-    akce: get(OTAZKY.akce),
     doklady: get(OTAZKY.doklady),
     typ: requestType(get(OTAZKY.zpusobUhrady)),
     karta: get(OTAZKY.karta),
