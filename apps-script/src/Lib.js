@@ -49,7 +49,7 @@ var OTAZKY = {
   jmeno: ['Jméno a Příjmení', 'Jméno a příjmení'],
   ucet: ['Číslo účtu'],
   doklady: ['Doklady'],
-  castka: ['Celková částka', 'Celkem žádám o proplacení'],
+  castka: ['Částka', 'Celková částka', 'Celkem žádám o proplacení'],
   skeny: ['Doklady (čitelný sken/fotka)'],
   oddil: ['Oddíl', 'Účel', 'Oddíl (případně napiš "středisko")'],
   zpusobUhrady: ['Způsob úhrady', 'Jak jsi platil(a)?'],
@@ -308,21 +308,21 @@ function slackEscape(s) {
  * žádost se přijme vždy.
  * req: {typ, castka, doklady, ucet, pocetSkenu, karta, karty}
  * karty = seznam z listu „Karty“ ([{last4}]); null/prázdný = karta se neověřuje.
+ * Kartu formulář nevyžaduje (otázka „Která karta“ je nepovinná / vypuštěná),
+ * ověřuje se jen vyplněná.
  */
 function computeWarnings(req) {
   var karta = req.typ === TYPY.KARTA;
   var out = [];
-  if (isNaN(req.castka)) out.push('Celkovou částku nejde přečíst jako číslo.');
+  if (isNaN(req.castka)) out.push('Částku nejde přečíst jako číslo.');
   var soucet = sumAmountsInText(req.doklady);
   if (soucet !== null && !isNaN(req.castka) && Math.abs(soucet - req.castka) > 1) {
     out.push('Součet položek v popisu (' + formatCzk(soucet) +
-      ') nesedí s celkovou částkou (' + formatCzk(req.castka) + ').');
+      ') nesedí s částkou (' + formatCzk(req.castka) + ').');
   }
   if (karta) {
     var last4 = cardLast4(req.karta);
-    if (!last4) {
-      out.push('Není vybraná karta.');
-    } else if (req.karty && req.karty.length &&
+    if (last4 && req.karty && req.karty.length &&
       !req.karty.some(function (k) { return k.last4 === last4; })) {
       out.push('Karta …' + last4 + ' není v listu Karty.');
     }
@@ -343,7 +343,7 @@ function buildSlackMessages(req) {
   var castka = isNaN(req.castka) ? '(neplatná částka)' : formatCzk(req.castka);
   var main = req.typ === TYPY.KARTA
     ? '💳 *' + slackEscape(req.id) + '* · ' + slackEscape(req.jmeno) +
-      ' odevzdává doklad k platbě kartou ' + slackEscape(req.karta || '(karta neuvedena)') +
+      ' odevzdává doklad k platbě kartou' + (req.karta ? ' ' + slackEscape(req.karta) : '') +
       ' · *' + castka + '*'
     : '🧾 *' + slackEscape(req.id) + '* · ' + slackEscape(req.jmeno) +
       ' žádá o proplacení *' + castka + '*';

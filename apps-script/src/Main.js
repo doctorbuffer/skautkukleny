@@ -114,7 +114,7 @@ function sendConfirmationEmail(req) {
       body: 'Ahoj,\n\ndíky, dostali jsme doklad k platbě střediskovou kartou. ' +
         'Nic se ti proplácet nebude.\n\n' +
         'Číslo dokladu: ' + req.id + '\n' +
-        'Karta: ' + (req.karta || '(neuvedena)') + '\n' +
+        (req.karta ? 'Karta: ' + req.karta + '\n' : '') +
         'Částka: ' + (isNaN(req.castka) ? '(neuvedena)' : formatCzk(req.castka)) + '\n' +
         'Účel: ' + (req.oddil || '-') + '\n' +
         'Počet příloh: ' + req.pocetSkenu + '\n\n' +

@@ -42,7 +42,7 @@ Odesílá je účet vlastníka skriptu přes `MailApp`. Vypnout je jde vlastnost
 > díky, dostali jsme doklad k platbě střediskovou kartou. Nic se ti proplácet nebude.
 >
 > Číslo dokladu: {ID}
-> Karta: {karta, např. …1234 – Vlčata}
+> Karta: {karta} ← *řádek jen když je vyplněná (formulář se na kartu neptá)*
 > Částka: {částka}
 > Účel: {účel}
 > Počet příloh: {počet}
@@ -96,7 +96,7 @@ Jedna zpráva v kanálu, překresluje se při každé změně stavu. *Kód:* `Li
 > Stav: *{stav}* · {kdo, datum} · VS {VS} ← *„kdo, datum“ až po první změně stavu*
 
 Platba kartou má jiný začátek:
-> 💳 *{ID}* · {jméno} odevzdává doklad k platbě kartou {karta nebo „(karta neuvedena)“} · *{částka}* · {účel}
+> 💳 *{ID}* · {jméno} odevzdává doklad k platbě kartou {karta, jen když je vyplněná} · *{částka}* · {účel}
 
 Text notifikace (náhled v upozornění na mobilu):
 `🧾 *{ID}* · {jméno} žádá o proplacení *{částka}* · {účel} – {stav}`
@@ -122,14 +122,13 @@ Potvrzovací okna:
 ### S3 – Varování (kontroly žádosti)
 *Kód:* `Lib.js` → `computeWarnings`.
 
-- Celkovou částku nejde přečíst jako číslo.
-- Součet položek v popisu ({součet}) nesedí s celkovou částkou ({částka}).
+- Částku nejde přečíst jako číslo.
+- Součet položek v popisu ({součet}) nesedí s částkou ({částka}).
 - Číslo účtu neprošlo kontrolou – ověř v tabulce.
 - Žádost nemá přiložený doklad.
 
 U platby kartou se účet nekontroluje a místo poslední věty se ukáže:
-- Není vybraná karta.
-- Karta …{čtyřčíslí} není v listu Karty.
+- Karta …{čtyřčíslí} není v listu Karty. ← *jen když je karta vyplněná*
 - Chybí sken dokladu – u platby kartou je to jediný podklad pro účetnictví.
 
 ---

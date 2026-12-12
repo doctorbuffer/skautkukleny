@@ -47,6 +47,8 @@ test('findColumn a namedValue tolerují mezery, diakritiku a aliasy', () => {
   assert.equal(L.findColumn(headers, L.OTAZKY.ucet), 2);
   assert.equal(L.findColumn(headers, L.OTAZKY.oddil), 3);
   assert.equal(L.findColumn(headers, ['Akce / dotace']), -1);
+  assert.equal(L.findColumn(['Jméno', 'Částka'], L.OTAZKY.castka), 1);
+  assert.equal(L.findColumn(['Celkem žádám o proplacení'], L.OTAZKY.castka), 0);
   const nv = { 'Jméno a Příjmení ': ['Jana Testová'], 'Oddíl': [''], 'Účel': ['Vlčata'] };
   assert.equal(L.namedValue(nv, L.OTAZKY.jmeno), 'Jana Testová');
   assert.equal(L.namedValue(nv, L.OTAZKY.oddil), 'Vlčata'); // prázdný alias přeskočí
