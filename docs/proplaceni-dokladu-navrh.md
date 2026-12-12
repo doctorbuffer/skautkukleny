@@ -125,7 +125,8 @@ Přidat nebo upravit:
 
 | Otázka | Typ | Poznámka |
 |---|---|---|
-| `Oddíl` | rozbalovací seznam | Benjamínci, Vlčata, Světlušky, Skauti, Skautky, Roveři, Vodáci, Středisko… |
+| `Oddíl` | rozbalovací seznam | Benjamínci, Vlčata, Světlušky, Skauti, Skautky, Roveři, Vodáci, Středisko… (ve formuláři v2 se dřív jmenoval „Účel“) |
+| `Účel` | krátká odpověď, povinná | na co byl výdaj, např. „potraviny na výpravu“; ukazuje se ve Slacku, e-mailech, QR dialogu a na košilce |
 | `Číslo účtu` | krátká odpověď s validací regulárním výrazem | `^(\d{1,6}-)?\d{2,10}\/\d{4}$`; modulo 11 navíc kontroluje skript |
 | `Částka` | krátká odpověď, validace *Číslo* | dříve „Celkem žádám o proplacení“ |
 | `Doklady` | odstavec | Nápověda: „Každý doklad na řádek: co konkrétně, částka. Nepište jen ‚Potraviny‘ – u dotací to nestačí.“ |
@@ -152,7 +153,7 @@ doklad. Nic se mu neproplácí.
 
 | Stránka | Otázky | Pokračovat |
 |---|---|---|
-| 1 | E-mail, jméno a příjmení, **`Způsob úhrady`** (výběr z možností, *Přejít na sekci podle odpovědi*): „Vlastními penězi – žádám o proplacení“ → stránka 2, „Střediskovou kartou – jen odevzdávám doklad“ → *Odeslat formulář*; dál `Účel`, **`Částka`** (přejmenováno z „Celkem žádám o proplacení“, protože u karty nejde o proplacení), `Poznámka`, sken (povinný) | podle odpovědi |
+| 1 | E-mail, jméno a příjmení, **`Způsob úhrady`** (výběr z možností, *Přejít na sekci podle odpovědi*): „Vlastními penězi – žádám o proplacení“ → stránka 2, „Střediskovou kartou – jen odevzdávám doklad“ → *Odeslat formulář*; dál `Oddíl` (dřív „Účel“), nový povinný text `Účel`, **`Částka`** (přejmenováno z „Celkem žádám o proplacení“, protože u karty nejde o proplacení), `Poznámka`, sken (povinný) | podle odpovědi |
 | 2 – Proplacení | `Číslo účtu` | odeslat |
 
 Doklad kartou se tak vyplní na jedné stránce, žádost o proplacení na dvou.
@@ -203,7 +204,7 @@ v cizí měně zůstanou k ručnímu spárování.
 ### Tabulka
 
 - Za odpovědi formuláře se přidají správní sloupce: `ID`, `Stav`, `Schválil`, `Schváleno dne`,
-  `Proplaceno dne`, `VS`, `Fio ID pohybu`, `Slack ts`, `Poznámka hospodáře`.
+  `Proplaceno dne`, `VS`, `Fio ID pohybu`, `Slack ts`, `Poznámka hospodáře`, `Košilka`.
 - Upravovat je smí jen `APPROVERS`.
 - **Doporučeno ručně:**
   - list *Přehled* s kontingenční tabulkou (neproplaceno celkem, výdaje podle oddílu),
@@ -274,9 +275,15 @@ Doporučení:
    (případně `SLACK_POST_QR=false`). Platba s VS se pak sama spáruje přes Fio.
    - *Hromadné platby přes Fio API* zatím nedělat (rozhodnutí 12/2026). Kdyby se k nim
      došlo, nahrané příkazy musí podle dokumentace Fio stejně potvrdit oprávněná osoba.
-3. Číselník akcí / dotací v listu *Číselníky* a jeho synchronizace do formuláře
+3. **Účetní košilka** – ✅ kód hotový. Jen u proplacení, hned po schválení (tlačítko,
+   tabulka) vznikne celá vyplněná PDF průvodka s náležitostmi účetního dokladu a místem pro
+   podpisy; hospodář ji jen podepíše. Bez předkontace (MD / D) – středisko vede jednoduché
+   účetnictví. U platby kartou se nevystavuje.
+   Uloží se na Disk vedle skenů, odkaz do sloupce `Košilka`, PDF do Slack vlákna, volitelně
+   e-mailem (`KOSILKA_EMAIL`). Podrobnosti v `apps-script/README.md`.
+4. Číselník akcí / dotací v listu *Číselníky* a jeho synchronizace do formuláře
    (`FormApp`, skript upraví možnosti v rozbalovacím seznamu).
-4. Týdenní souhrn do Slacku: „čeká na schválení X, na proplacení Y Kč“.
+5. Týdenní souhrn do Slacku: „čeká na schválení X, na proplacení Y Kč“.
 
 ### Fáze 3 – podle výsledku ověření v ESO
 - Export pro ESO, pokud ESO umí import.

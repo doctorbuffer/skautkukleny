@@ -8,6 +8,7 @@ function onOpen() {
     .addItem('Nastavit tabulku', 'setupSheet')
     .addItem('Doplnit ID starším žádostem', 'backfillIds')
     .addItem('QR platby (schválené žádosti)', 'showPaymentQrDialog')
+    .addItem('Účetní košilka (vybraný řádek)', 'coverSheetForActiveRow')
     .addItem('Spárovat platby z Fio', 'syncFioPayments')
     .addSeparator()
     .addItem('Instalovat triggery', 'installTriggers')
@@ -70,6 +71,7 @@ function onFormSubmit(e) {
       ucet: namedValue(nv, OTAZKY.ucet),
       castka: parseAmount(namedValue(nv, OTAZKY.castka)),
       oddil: namedValue(nv, OTAZKY.oddil),
+      ucel: namedValue(nv, OTAZKY.ucel),
       doklady: namedValue(nv, OTAZKY.doklady),
       skeny: extractDriveIds(namedValue(nv, OTAZKY.skeny)),
       karta: namedValue(nv, OTAZKY.karta),
@@ -116,7 +118,8 @@ function sendConfirmationEmail(req) {
         'Číslo dokladu: ' + req.id + '\n' +
         (req.karta ? 'Karta: ' + req.karta + '\n' : '') +
         'Částka: ' + (isNaN(req.castka) ? '(neuvedena)' : formatCzk(req.castka)) + '\n' +
-        'Účel: ' + (req.oddil || '-') + '\n' +
+        'Oddíl: ' + (req.oddil || '-') + '\n' +
+        (req.ucel ? 'Účel: ' + req.ucel + '\n' : '') +
         'Počet příloh: ' + req.pocetSkenu + '\n\n' +
         'Kdyby s dokladem něco nebylo v pořádku, ozveme se ti.\n\n' +
         'Účetní tým'
@@ -129,7 +132,8 @@ function sendConfirmationEmail(req) {
     body: 'Ahoj,\n\npřijali jsme tvou žádost o proplacení.\n\n' +
       'Číslo žádosti: ' + req.id + '\n' +
       'Částka: ' + (isNaN(req.castka) ? '(neuvedena)' : formatCzk(req.castka)) + '\n' +
-      'Účel: ' + (req.oddil || '-') + '\n' +
+      'Oddíl: ' + (req.oddil || '-') + '\n' +
+      (req.ucel ? 'Účel: ' + req.ucel + '\n' : '') +
       'Počet příloh: ' + req.pocetSkenu + '\n\n' +
       'Až bude žádost schválena a proplacena, dáme ti vědět e-mailem. ' +
       'Platba přijde s variabilním symbolem ' + idToVs(req.id) + '.\n\n' +
@@ -209,6 +213,9 @@ function onStatusChanged(cfg, sheet, row, stav, kdo) {
       }
     }
   }
+
+  // Účetní košilka (PDF) po schválení proplacení – Disk, Slack vlákno, KOSILKA_EMAIL. Chyby řeší sama.
+  if (cfg.kosilka && coverSheetDue(stav, req.typ)) issueCoverSheet(cfg, sheet, row, req);
 
   // U platby kartou žadatele zajímá jen to, že má doklad doplnit (nebo že ho hospodář neuznal).
   var karta = req.typ === TYPY.KARTA;

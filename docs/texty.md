@@ -25,7 +25,8 @@ Odesílá je účet vlastníka skriptu přes `MailApp`. Vypnout je jde vlastnost
 >
 > Číslo žádosti: {ID}
 > Částka: {částka, např. 1 161,58 Kč}
-> Účel: {účel}
+> Oddíl: {oddíl}
+> Účel: {účel} ← *jen když je vyplněný*
 > Počet příloh: {počet}
 >
 > Až bude žádost schválena a proplacena, dáme ti vědět e-mailem. Platba přijde s variabilním symbolem {VS}.
@@ -44,7 +45,8 @@ Odesílá je účet vlastníka skriptu přes `MailApp`. Vypnout je jde vlastnost
 > Číslo dokladu: {ID}
 > Karta: {karta} ← *řádek jen když je vyplněná (formulář se na kartu neptá)*
 > Částka: {částka}
-> Účel: {účel}
+> Oddíl: {oddíl}
+> Účel: {účel} ← *jen když je vyplněný*
 > Počet příloh: {počet}
 >
 > Kdyby s dokladem něco nebylo v pořádku, ozveme se ti.
@@ -86,7 +88,7 @@ Jedna zpráva v kanálu, překresluje se při každé změně stavu. *Kód:* `Li
 `buildSlackMessages`, `buildRequestBlocks`.
 
 ### S1 – Zpráva
-> 🧾 *{ID}* · {jméno} žádá o proplacení *{částka}* · {účel nebo „účel neuveden“}
+> 🧾 *{ID}* · {jméno} žádá o proplacení *{částka}* · {oddíl nebo „oddíl neuveden“} · {účel, když je vyplněný}
 >
 > *Doklady:*
 > {text dokladů z formuláře; nad 2 400 znaků se zkrátí a skončí „… (zkráceno, celé v tabulce)“}
@@ -96,7 +98,7 @@ Jedna zpráva v kanálu, překresluje se při každé změně stavu. *Kód:* `Li
 > Stav: *{stav}* · {kdo, datum} · VS {VS} ← *„kdo, datum“ až po první změně stavu*
 
 Platba kartou má jiný začátek:
-> 💳 *{ID}* · {jméno} odevzdává doklad k platbě kartou {karta, jen když je vyplněná} · *{částka}* · {účel}
+> 💳 *{ID}* · {jméno} odevzdává doklad k platbě kartou {karta, jen když je vyplněná} · *{částka}* · {oddíl} · {účel}
 
 Text notifikace (náhled v upozornění na mobilu):
 `🧾 *{ID}* · {jméno} žádá o proplacení *{částka}* · {účel} – {stav}`
@@ -166,6 +168,22 @@ Ikony: 👍 Schváleno · ↩️ Vráceno k doplnění · ⛔ Zamítnuto · ✅ 
 Přidává se k V1 při schválení:
 > 💳 K proplacení: v tabulce menu *Proplácení → QR platby* (platit s VS {VS})
 
+### V6 – Účetní košilka (po schválení, jen proplacení)
+*Kód:* `Kosilka.js` → `issueCoverSheet`. PDF + komentář:
+> 📄 Účetní košilka {ID} – vytiskni, podepiš, přilož originál dokladu a odevzdej k zaúčtování. [Na Disku]
+
+Když nahrání do Slacku selže:
+> 📄 Účetní košilka {ID} je [na Disku] (nahrání do Slacku selhalo).
+
+Když košilku nejde vytvořit:
+> ⚠️ Účetní košilku se nepodařilo vytvořit. V tabulce ji vystavíš přes *Proplácení → Účetní košilka (vybraný řádek)*.
+
+### V7 – E-mail s košilkou (jen když je vyplněné `KOSILKA_EMAIL`)
+*Předmět:* Účetní košilka {ID} – {jméno}, {částka}
+> V příloze je účetní košilka ke schválenému dokladu {ID}.
+> Na Disku: {odkaz}
+> Řádek v tabulce: {odkaz}
+
 ---
 
 ## 4. Slack – hlášky viditelné jen tomu, kdo klikl
@@ -187,7 +205,7 @@ Přidává se k V1 při schválení:
 
 ### T1 – Menu *Proplácení*
 Nastavit tabulku · Doplnit ID starším žádostem · QR platby (schválené žádosti) ·
-Spárovat platby z Fio · Instalovat triggery.
+Účetní košilka (vybraný řádek) · Spárovat platby z Fio · Instalovat triggery.
 
 ### T2 – Krátká oznámení vpravo dole
 - Triggery nainstalovány.
@@ -202,7 +220,7 @@ Spárovat platby z Fio · Instalovat triggery.
 Ke každé žádosti:
 - QR kód,
 - nadpis `{ID} · {částka}`,
-- řádky Příjemce, Účet, VS, Účel, Schválil.
+- řádky Příjemce, Účet, VS, Oddíl, Účel (když je vyplněný), Schválil.
 
 Další texty v dialogu:
 
@@ -225,6 +243,22 @@ Další texty v dialogu:
 ### T6 – Názvy příloh na Drive
 `{ID}_{jméno a příjmení}_{účel}_{částka}Kc_{pořadí}.{přípona}`. Jméno a účel jsou bez diakritiky, malými písmeny a s pomlčkami, jméno má max. 40 znaků. Příklad: `2026-0183_jana-novakova_vlcata_1161,58Kc_01.jpg`. U platby kartou je před částkou
 `_KARTA`: `2026-0190_jana-novakova_vlcata_KARTA_500Kc_01.jpg`.
+
+Účetní košilka má místo pořadí `_kosilka.pdf`: `2026-0183_jana-novakova_vlcata_1161,58Kc_kosilka.pdf`.
+
+### T7 – Účetní košilka (PDF)
+*Kód:* `Lib.js` → `buildCoverSheetHtml`. A4, barvy střediska, logo.
+
+Jen pro proplacení, vzniká po schválení a je vyplněná celá.
+
+- **Hlavička:** {ORGANIZACE} · **Účetní košilka** · průvodka účetního dokladu · rámeček *Číslo dokladu {ID}* a *Proplacení výdaje*.
+- **Účetní případ:** Částka · Oddíl · Účel · Výdaj uhradil(a) · Poznámka žadatele · Žádost podána · Schváleno ({kdo}, {datum}).
+- **Úhrada:** Převodem na účet žadatele, variabilní symbol {VS} · Proplaceno dne a Platba ve Fio: ID pohybu {id} *(jen u košilky vystavené znovu z menu po proplacení)*.
+- **Přílohy:** {počet} soubory v elektronické evidenci (názvy souborů) · Originál dokladu: připojit k této košilce.
+- **Podpisy:** Odpovědný za účetní případ (hospodář) · Odpovědný za zaúčtování (účetní), obojí datum a podpis.
+- **Patička:** Vystaveno automaticky {datum} ze žádosti {ID} ve formuláři Proplacení dokladů. Podepiš, připoj originál účtenky a odevzdej k zaúčtování.
+
+Hlášky z menu *Účetní košilka (vybraný řádek)*: „Košilka se vystavuje jen k proplacení, ne k platbě kartou.“ · „Košilka se vystavuje až po schválení (žádost {ID} je ve stavu „{stav}“).“ · „Na vybraném řádku není žádost s ID.“
 
 ---
 

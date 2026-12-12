@@ -134,6 +134,7 @@ function readRequest(sheet, row) {
     return i === -1 ? '' : String(v[i] == null ? '' : v[i]).trim();
   };
   var admin = function (name) { return v[cols[name] - 1]; };
+  var tsIdx = findColumn(headers, OTAZKY.casovaZnacka);
   var req = {
     row: row,
     id: String(admin('ID') || ''),
@@ -142,18 +143,26 @@ function readRequest(sheet, row) {
     schvalil: String(admin('Schválil') || ''),
     slackTs: String(admin('Slack ts') || ''),
     poznamka: String(admin('Poznámka hospodáře') || ''),
+    schvalenoDne: admin('Schváleno dne'),
+    proplacenoDne: admin('Proplaceno dne'),
+    kosilka: String(admin('Košilka') || ''),
+    podano: tsIdx === -1 ? '' : v[tsIdx],
+    popis: get(OTAZKY.popis),
     jmeno: get(OTAZKY.jmeno),
     email: get(OTAZKY.email),
     ucet: get(OTAZKY.ucet),
     castka: parseAmount(get(OTAZKY.castka)),
     oddil: get(OTAZKY.oddil),
+    ucel: get(OTAZKY.ucel),
+    fioId: String(admin('Fio ID pohybu') || ''),
     doklady: get(OTAZKY.doklady),
     typ: requestType(get(OTAZKY.zpusobUhrady)),
     karta: get(OTAZKY.karta),
     rowUrl: rowUrl(sheet, row)
   };
   req.karty = req.typ === TYPY.KARTA ? readCards(getConfig()) : null;
-  req.pocetSkenu = extractDriveIds(get(OTAZKY.skeny)).length;
+  req.skeny = extractDriveIds(get(OTAZKY.skeny));
+  req.pocetSkenu = req.skeny.length;
   req.varovani = computeWarnings(req);
   return req;
 }

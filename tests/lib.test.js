@@ -42,14 +42,15 @@ test('ID žádosti, pořadí a VS', () => {
 });
 
 test('findColumn a namedValue tolerují mezery, diakritiku a aliasy', () => {
-  const headers = ['Časová značka', 'Jméno a Příjmení ', 'Číslo účtu ', 'Účel'];
+  const headers = ['Časová značka', 'Jméno a Příjmení ', 'Číslo účtu ', 'Oddíl ', 'Účel'];
   assert.equal(L.findColumn(headers, L.OTAZKY.jmeno), 1);
   assert.equal(L.findColumn(headers, L.OTAZKY.ucet), 2);
   assert.equal(L.findColumn(headers, L.OTAZKY.oddil), 3);
   assert.equal(L.findColumn(headers, ['Akce / dotace']), -1);
   assert.equal(L.findColumn(['Jméno', 'Částka'], L.OTAZKY.castka), 1);
   assert.equal(L.findColumn(['Celkem žádám o proplacení'], L.OTAZKY.castka), 0);
-  const nv = { 'Jméno a Příjmení ': ['Jana Testová'], 'Oddíl': [''], 'Účel': ['Vlčata'] };
+  assert.equal(L.findColumn(headers, L.OTAZKY.ucel), 4);
+  const nv = { 'Jméno a Příjmení ': ['Jana Testová'], 'Oddíl': [''], 'Oddíl (případně napiš "středisko")': ['Vlčata'] };
   assert.equal(L.namedValue(nv, L.OTAZKY.jmeno), 'Jana Testová');
   assert.equal(L.namedValue(nv, L.OTAZKY.oddil), 'Vlčata'); // prázdný alias přeskočí
 });
@@ -213,4 +214,20 @@ test('tlačítka a varování podle typu žádosti', () => {
   assert.deepEqual(w, []);
   assert.equal(L.attachmentName('2026-0001', 'A', 'Skauti', 500, 0, 'x.pdf', 'KARTA'),
     '2026-0001_a_skauti_KARTA_500Kc_01.pdf');
+});
+
+test('formatCzDate a coverSheetName pro účetní košilku', () => {
+  const L = require('../apps-script/src/Lib.js');
+  assert.equal(L.formatCzDate(new Date(2026, 11, 5)), '5. 12. 2026');
+  assert.equal(L.formatCzDate('2026-12-05'), '5. 12. 2026');
+  assert.equal(L.formatCzDate('12.12.2026 21:19:20'), '12. 12. 2026');
+  assert.equal(L.formatCzDate(''), '');
+  assert.equal(L.coverSheetName({ id: '2026-0005', jmeno: 'Test Test', oddil: 'Vodáci', castka: 1100 }),
+    '2026-0005_test-test_vodaci_1100Kc_kosilka.pdf');
+  assert.equal(L.findColumn(['Oddíl', 'Účel'], L.OTAZKY.oddil), 0);
+  assert.equal(L.findColumn(['Oddíl', 'Účel'], L.OTAZKY.ucel), 1);
+  const html = L.buildCoverSheetHtml({ id: '2026-0001', typ: L.TYPY.PROPLACENI, jmeno: 'A', castka: NaN,
+    vs: '20260001', ucet: '19-2000145399/0800' }, {});
+  assert.ok(!html.includes('2000145399'), 'číslo účtu na košilce není');
+  assert.ok(!/Předkontace|>MD</.test(html), 'jednoduché účetnictví – bez předkontace');
 });

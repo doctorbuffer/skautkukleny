@@ -35,7 +35,8 @@ var SPRAVNI_SLOUPCE = [
   'VS',
   'Fio ID pohybu',
   'Slack ts',
-  'Poznámka hospodáře'
+  'Poznámka hospodáře',
+  'Košilka'
 ];
 
 /**
@@ -49,9 +50,13 @@ var OTAZKY = {
   jmeno: ['Jméno a Příjmení', 'Jméno a příjmení'],
   ucet: ['Číslo účtu'],
   doklady: ['Doklady'],
+  /** Poznámka žadatele (jen na košilku, nekontroluje se součet). */
+  popis: ['Poznámka', 'Popis'],
   castka: ['Částka', 'Celková částka', 'Celkem žádám o proplacení'],
   skeny: ['Doklady (čitelný sken/fotka)'],
-  oddil: ['Oddíl', 'Účel', 'Oddíl (případně napiš "středisko")'],
+  oddil: ['Oddíl', 'Oddíl (případně napiš "středisko")'],
+  /** Na co byl výdaj (volný text). Dřív se „Účel“ jmenovala otázka s oddílem. */
+  ucel: ['Účel'],
   zpusobUhrady: ['Způsob úhrady', 'Jak jsi platil(a)?'],
   karta: ['Která karta', 'Karta']
 };
@@ -347,7 +352,8 @@ function buildSlackMessages(req) {
       ' · *' + castka + '*'
     : '🧾 *' + slackEscape(req.id) + '* · ' + slackEscape(req.jmeno) +
       ' žádá o proplacení *' + castka + '*';
-  main = main + ' · ' + slackEscape(req.oddil || 'účel neuveden');
+  main = main + ' · ' + slackEscape(req.oddil || 'oddíl neuveden') +
+    (req.ucel ? ' · ' + slackEscape(req.ucel) : '');
   var lines = [];
   if (req.doklady) {
     var doklady = String(req.doklady);
@@ -582,8 +588,141 @@ function matchPayments(requests, transactions) {
   return out;
 }
 
+/** Escapování pro HTML (dialog s QR, účetní košilka). */
+function htmlEscape(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+/**
+ * Datum pro lidi: „12. 12. 2026“. Bere Date, „2026-12-12“ i „12.12.2026 21:19:20“
+ * (časová značka formuláře jako text). Neznámý formát vrátí beze změny.
+ */
+function formatCzDate(value) {
+  if (value instanceof Date && !isNaN(value)) {
+    return value.getDate() + '. ' + (value.getMonth() + 1) + '. ' + value.getFullYear();
+  }
+  var s = String(value == null ? '' : value).trim();
+  var m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s);
+  if (m) return Number(m[3]) + '. ' + Number(m[2]) + '. ' + m[1];
+  m = /^(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/.exec(s);
+  if (m) return Number(m[1]) + '. ' + Number(m[2]) + '. ' + m[3];
+  return s;
+}
+
+/** Název PDF košilky: 2026-0183_jana-novakova_vlcata_1161,58Kc_kosilka.pdf */
+function coverSheetName(req) {
+  return attachmentName(req.id, req.jmeno, req.oddil, req.castka, 0, '', '')
+    .replace(/_01$/, '_kosilka.pdf');
+}
+
+/**
+ * Účetní košilka (průvodka dokladu) jako HTML pro převod do PDF. Jen pro
+ * proplacení, vzniká po schválení a je vyplněná celá: hospodář ji jen
+ * podepíše, přiloží originál a předá k zaúčtování. Datum proplacení a ID
+ * pohybu ve Fio ukáže, jen když už jsou známé (košilka vystavená znovu z menu).
+ * Středisko vede jednoduché účetnictví, takže bez předkontace (MD / D).
+ * Obsahuje náležitosti účetního dokladu podle § 11 zákona o účetnictví:
+ * označení dokladu, obsah a účastníky účetního případu, částku, datum
+ * vyhotovení a uskutečnění a místo pro podpisy osoby odpovědné za účetní
+ * případ a za zaúčtování. Číslo účtu ani e-mail žadatele neobsahuje
+ * (PDF jde do Slacku), platbu dohledá účetní podle VS.
+ *
+ * req: {id, jmeno, oddil, ucel, castka, popis, doklady, vs, podano,
+ *       schvalil, schvalenoDne, proplacenoDne, fioId}
+ * opts: {organizace, logoBase64, vystaveno (Date|text), prilohy: [názvy souborů]}
+ */
+function buildCoverSheetHtml(req, opts) {
+  opts = opts || {};
+  var e = htmlEscape;
+  var castka = isNaN(req.castka) ? '' : formatCzk(req.castka);
+  var row = function (label, value, cls) {
+    return '<tr><th>' + e(label) + '</th><td' + (cls ? ' class="' + cls + '"' : '') + '>' +
+      (value === '' || value == null ? '–' : value) + '</td></tr>';
+  };
+  var popis = [req.popis, req.doklady].filter(function (s) { return s && String(s).trim(); })
+    .map(function (s) { return e(String(s).trim()).replace(/\n/g, '<br>'); }).join('<br>');
+  var prilohy = (opts.prilohy || []).map(function (n) { return '<li>' + e(n) + '</li>'; }).join('');
+  var uhrada = row('Způsob úhrady', 'Převodem na účet žadatele, variabilní symbol <b>' + e(req.vs) + '</b>') +
+    (req.proplacenoDne ? row('Proplaceno dne', e(formatCzDate(req.proplacenoDne))) : '') +
+    (req.fioId ? row('Platba ve Fio', 'ID pohybu ' + e(req.fioId)) : '');
+  var schvaleno = req.schvalil
+    ? e(req.schvalil) + (req.schvalenoDne ? ', ' + e(formatCzDate(req.schvalenoDne)) : '')
+    : '';
+
+  return '<!DOCTYPE html><html><head><meta charset="utf-8"><style>' +
+    '@page{size:A4;margin:14mm}' +
+    'body{font-family:Arial,Helvetica,sans-serif;color:#462f05;font-size:10.5pt;margin:0}' +
+    'table{border-collapse:collapse;width:100%}' +
+    '.head td{vertical-align:middle}' +
+    '.org{font-size:9pt;line-height:1.35}' +
+    'h1{font-size:19pt;margin:2px 0 0;color:#285707}' +
+    '.idbox{border:2px solid #285707;text-align:center;padding:6px 10px;width:150px}' +
+    '.idbox .lbl{font-size:8pt;text-transform:uppercase;letter-spacing:.06em}' +
+    '.idbox .id{font-size:18pt;font-weight:bold;color:#285707}' +
+    '.idbox .typ{font-size:8.5pt;margin-top:2px}' +
+    'h2{font-size:10pt;text-transform:uppercase;letter-spacing:.06em;background:#feecc2;' +
+    'padding:4px 8px;margin:16px 0 0}' +
+    '.kv th{text-align:left;font-weight:normal;width:34%;padding:6px 8px;border-bottom:1px solid #e7dcc3;' +
+    'vertical-align:top;color:#7a6440}' +
+    '.kv td{padding:6px 8px;border-bottom:1px solid #e7dcc3;vertical-align:top}' +
+    '.kv td.big{font-size:15pt;font-weight:bold}' +
+    'ul{margin:6px 0 0 18px;padding:0}li{margin:2px 0;font-size:9.5pt}' +
+    '.sign td{width:50%;vertical-align:top;padding:8px 8px 0}' +
+    '.sign .role{font-weight:bold}.sign .pre{font-size:9pt;color:#7a6440;margin:2px 0}' +
+    '.sign .line{border-bottom:1px solid #462f05;height:34px;margin-top:6px}' +
+    '.sign .cap{font-size:8pt;color:#7a6440}' +
+    '.foot{margin-top:18px;font-size:8pt;color:#7a6440;border-top:1px solid #e7dcc3;padding-top:6px}' +
+    '</style></head><body>' +
+
+    '<table class="head"><tr>' +
+    (opts.logoBase64
+      ? '<td style="width:62px"><img src="data:image/png;base64,' + opts.logoBase64 +
+        '" style="width:54px;height:58px"></td>'
+      : '') +
+    '<td><div class="org">' + e(opts.organizace || '') + '</div><h1>Účetní košilka</h1>' +
+    '<div class="org">průvodka účetního dokladu</div></td>' +
+    '<td class="idbox"><div class="lbl">Číslo dokladu</div><div class="id">' + e(req.id) + '</div>' +
+    '<div class="typ">Proplacení výdaje</div></td>' +
+    '</tr></table>' +
+
+    '<h2>Účetní případ</h2><table class="kv">' +
+    row('Částka', e(castka), 'big') +
+    row('Oddíl', e(req.oddil)) +
+    row('Účel', e(req.ucel)) +
+    row('Výdaj uhradil(a)', e(req.jmeno)) +
+    row('Poznámka žadatele', popis) +
+    row('Žádost podána', e(formatCzDate(req.podano))) +
+    row('Schváleno', schvaleno) +
+    '</table>' +
+
+    '<h2>Úhrada</h2><table class="kv">' + uhrada + '</table>' +
+
+    '<h2>Přílohy</h2><table class="kv">' +
+    row('Doklady', (opts.prilohy || []).length
+      ? (opts.prilohy.length + ' ' + (opts.prilohy.length === 1 ? 'soubor' : 'soubory') +
+        ' v elektronické evidenci:<ul>' + prilohy + '</ul>')
+      : 'bez elektronické přílohy') +
+    row('Originál dokladu', 'připojit k této košilce') +
+    '</table>' +
+
+    '<h2>Podpisy</h2><table class="sign"><tr>' +
+    '<td><div class="role">Odpovědný za účetní případ</div><div class="pre">hospodář</div>' +
+    '<div class="line"></div><div class="cap">datum a podpis</div></td>' +
+    '<td><div class="role">Odpovědný za zaúčtování</div><div class="pre">účetní</div>' +
+    '<div class="line"></div><div class="cap">datum a podpis</div></td>' +
+    '</tr></table>' +
+
+    '<div class="foot">Vystaveno automaticky ' + e(formatCzDate(opts.vystaveno)) +
+    ' ze žádosti ' + e(req.id) + ' ve formuláři Proplacení dokladů. ' +
+    'Podepiš, připoj originál účtenky a odevzdej k zaúčtování.</div>' +
+    '</body></html>';
+}
+
 if (typeof module !== 'undefined') {
   module.exports = {
+    htmlEscape: htmlEscape, formatCzDate: formatCzDate,
+    coverSheetName: coverSheetName, buildCoverSheetHtml: buildCoverSheetHtml,
     STAVY: STAVY, TYPY: TYPY, SPRAVNI_SLOUPCE: SPRAVNI_SLOUPCE, OTAZKY: OTAZKY,
     requestType: requestType, cardLast4: cardLast4, parseCards: parseCards,
     actionAllowedForType: actionAllowedForType,

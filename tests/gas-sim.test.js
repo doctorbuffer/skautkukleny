@@ -10,7 +10,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const HEADERS = ['Časová značka', 'E-mailová adresa', 'Jméno a Příjmení ', 'Číslo účtu ', 'Doklady',
-  'Celkem žádám o proplacení', 'Doklady (čitelný sken/fotka)', 'Oddíl',
+  'Celkem žádám o proplacení', 'Doklady (čitelný sken/fotka)', 'Oddíl', 'Účel',
   'Způsob úhrady', 'Která karta'];
 
 const KARTOU = 'Střediskovou kartou – jen odevzdávám doklad';
@@ -59,7 +59,22 @@ function makeSheet() {
 function loadScript(props, fetchHandler, sessionEmail = '', cards = null) {
   const sheet = makeSheet();
   const cardsSheet = cards ? makeCardsSheet(cards) : null;
-  const calls = { slack: [], mail: [], ephemeral: [], renamed: [], dialogs: [], uploads: [] };
+  const calls = { slack: [], mail: [], ephemeral: [], renamed: [], dialogs: [], uploads: [], files: [], trashed: [] };
+  const blob = (bytes, type, name) => ({
+    getBytes: () => bytes, getName: () => name, type,
+    setName(n) { name = n; return this; },
+    // HTML → PDF: v testu jen obalíme HTML, ať jde obsah zkontrolovat.
+    getAs: t => blob(Array.from(Buffer.from('%PDF-sim\n' + Buffer.from(bytes).toString())), t, name),
+    html: type === 'text/html' ? String(bytes) : undefined
+  });
+  const folder = (id) => ({
+    id,
+    createFile(b) {
+      const f = { folder: id, name: b.getName(), blob: b, url: 'https://drive.example.invalid/' + (calls.files.length + 1) };
+      calls.files.push(f);
+      return { getUrl: () => f.url };
+    }
+  });
   let tsCounter = 100;
   const ctx = {
     console,
@@ -73,7 +88,7 @@ function loadScript(props, fetchHandler, sessionEmail = '', cards = null) {
     Utilities: {
       sleep() {},
       base64Decode: b => Array.from(Buffer.from(b, 'base64')),
-      newBlob: (bytes, type, name) => ({ getBytes: () => bytes, getName: () => name, type }),
+      newBlob: (bytes, type, name) => blob(typeof bytes === 'string' ? Array.from(Buffer.from(bytes)) : bytes, type, name),
       formatDate: (d, tz, f) => f === 'yyyy-MM-dd' ? '2026-12-11' : '11. 12. 2026'
     },
     Logger: { log() {} },
@@ -83,7 +98,14 @@ function loadScript(props, fetchHandler, sessionEmail = '', cards = null) {
     },
     MailApp: { sendEmail: m => calls.mail.push(m) },
     DriveApp: {
-      getFileById: id => ({ getName: () => 'IMG.JPG', setName: n => calls.renamed.push([id, n]) })
+      getFileById: id => ({
+        getName: () => (calls.renamed.find(r => r[0] === id) || [])[1] || 'IMG.JPG',
+        setName: n => calls.renamed.push([id, n]),
+        getParents: () => { let done = false; return { hasNext: () => !done, next: () => { done = true; return folder('SKENY'); } }; },
+        setTrashed: t => calls.trashed.push([id, t])
+      }),
+      getFolderById: id => folder(id),
+      createFile: b => folder('ROOT').createFile(b)
     },
     ContentService: { createTextOutput: t => ({ text: t }) },
     HtmlService: { createHtmlOutput: h => ({ html: h, setWidth() { return this; }, setHeight() { return this; } }) },
@@ -113,7 +135,7 @@ function loadScript(props, fetchHandler, sessionEmail = '', cards = null) {
   vm.createContext(ctx);
   const dir = path.join(__dirname, '..', 'apps-script', 'src');
   for (const f of ['vendor/qrcode.js', 'Lib.js', 'Config.js', 'Slack.js', 'Sheet.js', 'Fio.js', 'Main.js',
-    'WebApp.js', 'Qr.js']) {
+    'WebApp.js', 'Qr.js', 'Logo.js', 'Kosilka.js']) {
     vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
   }
   return { ctx, sheet, calls };
@@ -143,6 +165,9 @@ function click(env, action, id, userId = 'U1') {
 }
 
 const col = (env, name) => env.sheet.data[0].indexOf(name);
+const qrUploads = env => env.calls.uploads.filter(b => b.type === 'image/gif');
+const pdfUploads = env => env.calls.uploads.filter(b => b.type === 'application/pdf');
+const pdfText = b => Buffer.from(b.getBytes()).toString();
 
 test('celý tok: formulář → schválení tlačítkem → spárování z Fio', () => {
   const env = loadScript(PROPS, (url) => {
@@ -155,13 +180,15 @@ test('celý tok: formulář → schválení tlačítkem → spárování z Fio',
   });
 
   const row = submit(env, {
-    'E-mailová adresa': 'zadatel@example.invalid', 'Jméno a Příjmení ': 'Jana Testová',
+    'Časová značka': '11.12.2026 9:30:00', 'E-mailová adresa': 'zadatel@example.invalid', 'Jméno a Příjmení ': 'Jana Testová',
     'Číslo účtu ': '19-2000145399/0800', 'Doklady': 'Jídlo 609,48\nJídlo 492,30\nJídlo 59,80',
-    'Celkem žádám o proplacení': '1161,58', 'Oddíl': 'Vlčata',
+    'Celkem žádám o proplacení': '1161,58', 'Oddíl': 'Vlčata', 'Účel': 'Potraviny na výpravu',
     'Doklady (čitelný sken/fotka)': 'https://drive.google.com/open?id=1AbCdEfGhIjKlMn'
   });
   const r = () => env.sheet.data[row - 1];
   assert.equal(r()[col(env, 'ID')], '2026-0001');
+  assert.match(env.calls.slack[0].body.text, /· Vlčata · Potraviny na výpravu – Podáno/);
+  assert.match(env.calls.mail[0].body, /Oddíl: Vlčata\nÚčel: Potraviny na výpravu/);
   assert.equal(r()[col(env, 'VS')], '20260001');
   assert.equal(r()[col(env, 'Stav')], 'Podáno');
   assert.equal(r()[col(env, 'Slack ts')], '101');
@@ -195,12 +222,36 @@ test('celý tok: formulář → schválení tlačítkem → spárování z Fio',
   assert.deepEqual(btns, ['proplaceni_proplaceno']);
   assert.equal(env.calls.mail.at(-1).subject, 'Žádost o proplacení 2026-0001: Schváleno');
   // QR platba ve vlákně (obrázek GIF), číslo účtu jen uvnitř QR, ne v textu.
-  const done = env.calls.slack.find(c => c.method === 'files.completeUploadExternal');
-  assert.equal(done.body.thread_ts, '101');
-  assert.equal(done.body.channel_id, 'C1');
-  assert.match(done.body.initial_comment, /QR platba.*2026-0001.*VS 20260001/);
+  const done = env.calls.slack.filter(c => c.method === 'files.completeUploadExternal');
+  assert.equal(done[0].body.thread_ts, '101');
+  assert.equal(done[0].body.channel_id, 'C1');
+  assert.match(done[0].body.initial_comment, /QR platba.*2026-0001.*VS 20260001/);
   assert.equal(Buffer.from(env.calls.uploads[0].getBytes()).subarray(0, 4).toString(), 'GIF8');
   assert.ok(!JSON.stringify(env.calls.slack).includes('2000145399'));
+
+  // Účetní košilka po schválení: celá vyplněná, vedle skenů, odkaz v tabulce, do vlákna po QR.
+  assert.equal(env.calls.files.length, 1);
+  const kos = env.calls.files[0];
+  assert.equal(kos.folder, 'SKENY');
+  assert.equal(kos.name, '2026-0001_jana-testova_vlcata_1161,58Kc_kosilka.pdf');
+  assert.equal(r()[col(env, 'Košilka')], kos.url);
+  const up = env.calls.slack.filter(c => c.method === 'files.completeUploadExternal')[1];
+  assert.match(up.body.initial_comment, /Účetní košilka 2026-0001.*podepiš.*Na Disku/);
+  assert.equal(up.body.thread_ts, '101');
+  const html = pdfText(pdfUploads(env)[0]);
+  assert.match(html, /^%PDF/);
+  assert.match(html, /Účetní košilka/);
+  assert.match(html, /1\u00a0161,58\u00a0Kč/);
+  assert.match(html, /<th>Oddíl<\/th><td>Vlčata/);
+  assert.match(html, /<th>Účel<\/th><td>Potraviny na výpravu/);
+  assert.match(html, /variabilní symbol <b>20260001<\/b>/);
+  assert.ok(!/Proplaceno dne|ID pohybu/.test(html), 'datum proplacení ještě není');
+  assert.match(html, /Jídlo 609,48/);
+  assert.match(html, /Žádost podána<\/th><td>11\. 12\. 2026/);
+  assert.match(html, /Slack: hospodar \(U1\), 11\. 12\. 2026/);
+  assert.match(html, /2026-0001_jana-testova_vlcata_1161,58Kc_01\.jpg/);
+  assert.ok(!/☐|<td>–<\/td>/.test(html), 'nic k doplnění');
+  assert.ok(!html.includes('2000145399') && !html.includes('zadatel@'), 'košilka bez účtu a e-mailu');
 
   // Druhé kliknutí na Schválit (stará zpráva) – odmítnuto.
   click(env, 'schvalit', '2026-0001');
@@ -214,6 +265,8 @@ test('celý tok: formulář → schválení tlačítkem → spárování z Fio',
   assert.equal(r()[col(env, 'Proplaceno dne')], '2026-12-10');
   const final = env.calls.slack.find(c => c.method === 'chat.update');
   assert.equal(final.body.blocks.find(b => b.type === 'actions'), undefined);
+
+  assert.equal(env.calls.files.length, 1, 'po proplacení žádná další košilka');
 });
 
 test('varování ve vlákně: špatný účet, nesedící součet, chybí příloha', () => {
@@ -264,7 +317,8 @@ test('QR dialog ukáže jen schválené žádosti a účet nikdy nejde do Slacku
     'Celkem žádám o proplacení': '10' });
   click(env, 'schvalit', '2026-0001');
   click(env, 'schvalit', '2026-0002');
-  assert.equal(env.calls.uploads.length, 1, 'QR jen pro platný účet');
+  assert.equal(qrUploads(env).length, 1, 'QR jen pro platný účet');
+  assert.equal(pdfUploads(env).length, 2, 'košilka i bez platného účtu');
   const vlakno = env.calls.slack.filter(c => c.body.thread_ts).map(c => c.body.text).join('\n');
   assert.match(vlakno, /QR platbu nejde vytvořit/);
 
@@ -283,7 +337,7 @@ test('SLACK_POST_QR=false: žádný obrázek, jen odkaz na dialog v tabulce', ()
   const env = loadScript(Object.assign({}, PROPS, { SLACK_POST_QR: 'false' }), () => { throw new Error(); });
   submit(env, { 'Jméno a Příjmení ': 'A', 'Číslo účtu ': '19/0800', 'Celkem žádám o proplacení': '10' });
   click(env, 'schvalit', '2026-0001');
-  assert.equal(env.calls.uploads.length, 0);
+  assert.equal(qrUploads(env).length, 0);
   assert.ok(env.calls.slack.some(c => /Proplácení → QR platby/.test(c.body.text || '')));
 });
 
@@ -342,7 +396,8 @@ test('platba kartou: bez VS a QR, tlačítko Doklad v pořádku, Fio ji nepáruj
   click(env, 'prijmout', '2026-0001');
   assert.equal(r()[col(env, 'Stav')], 'Doklad přijat');
   assert.equal(r()[col(env, 'Schválil')], 'Slack: hospodar (U1)');
-  assert.equal(env.calls.uploads.length, 0, 'žádné QR');
+  assert.equal(qrUploads(env).length, 0, 'žádné QR');
+  assert.equal(env.calls.files.length, 0, 'u platby kartou se košilka nevystavuje');
   assert.equal(env.calls.mail.length, maily, 'po přijetí dokladu se žadateli nepíše');
   const update = env.calls.slack.find(c => c.method === 'chat.update');
   assert.equal(update.body.blocks.find(b => b.type === 'actions'), undefined);
@@ -382,4 +437,60 @@ test('bez listu Karty se karta neověřuje a karta není povinná', () => {
   const druha = JSON.stringify(env.calls.slack[1].body.blocks);
   assert.ok(!/kart[ay] (neuvedena|vybran)/i.test(druha));
   assert.match(druha, /odevzdává doklad k platbě kartou · \*/);
+});
+
+test('košilka: e-mail na KOSILKA_EMAIL, složka z nastavení, znovu vystavená nahradí starou', () => {
+  const env = loadScript(Object.assign({}, PROPS, { KOSILKA_EMAIL: 'ucetni@example.invalid',
+    KOSILKA_FOLDER_ID: 'FOLDER1' }), () => { throw new Error(); });
+  const row = submit(env, { 'E-mailová adresa': 'a@example.invalid', 'Jméno a Příjmení ': 'Petr <b>Test</b>',
+    'Číslo účtu ': '19-2000145399/0800', 'Celkem žádám o proplacení': '50', 'Oddíl': 'Skauti' });
+  click(env, 'schvalit', '2026-0001');
+  assert.equal(env.calls.files[0].folder, 'FOLDER1');
+  const m = env.calls.mail.find(x => x.to === 'ucetni@example.invalid');
+  assert.match(m.subject, /Účetní košilka 2026-0001 – Petr <b>Test<\/b>, 50\sKč/);
+  assert.equal(m.attachments[0].type, 'application/pdf');
+  const html = pdfText(m.attachments[0]);
+  assert.ok(html.includes('Petr &lt;b&gt;Test&lt;/b&gt;'), 'jméno je escapované');
+
+  // Ručně z menu pro vybraný řádek: nová košilka, stará do koše.
+  env.ctx.SpreadsheetApp.getActiveSheet = () => Object.assign({}, env.sheet, {
+    getActiveRange: () => ({ getRow: () => row }) });
+  env.ctx.SpreadsheetApp.getActive = ((orig) => () => Object.assign(orig(), { toast() {} }))(env.ctx.SpreadsheetApp.getActive);
+  env.sheet.getRange(row, col(env, 'Košilka') + 1).setValue('https://drive.google.com/file/d/1StaraKosilka123/view');
+  click(env, 'proplaceno', '2026-0001');
+  assert.equal(env.calls.files.length, 1, 'proplacení košilku nevystaví znovu');
+  env.ctx.coverSheetForActiveRow();
+  assert.equal(env.calls.files.length, 2);
+  assert.match(pdfText(env.calls.files[1].blob), /Proplaceno dne<\/th><td>11\. 12\. 2026/);
+  assert.deepEqual(env.calls.trashed, [['1StaraKosilka123', true]]);
+  assert.equal(env.sheet.data[row - 1][col(env, 'Košilka')], env.calls.files[1].url);
+});
+
+test('KOSILKA=false: žádné PDF; vrácení ani zamítnutí košilku nevystaví', () => {
+  const env = loadScript(Object.assign({}, PROPS, { KOSILKA: 'false' }), () => { throw new Error(); });
+  submit(env, { 'Jméno a Příjmení ': 'A', 'Číslo účtu ': '19-2000145399/0800', 'Celkem žádám o proplacení': '10' });
+  click(env, 'schvalit', '2026-0001');
+  click(env, 'proplaceno', '2026-0001');
+  assert.equal(env.calls.files.length, 0);
+  const env2 = loadScript(PROPS, () => { throw new Error(); });
+  submit(env2, { 'Jméno a Příjmení ': 'A', 'Číslo účtu ': '19-2000145399/0800', 'Celkem žádám o proplacení': '10' });
+  click(env2, 'vratit', '2026-0001');
+  click(env2, 'zamitnout', '2026-0001');
+  assert.equal(env2.calls.files.length, 0);
+});
+
+test('košilka z menu: jen pro schválené žádosti o proplacení, ne pro kartu', () => {
+  const env = loadScript(PROPS, () => { throw new Error(); });
+  const row = submit(env, { 'Jméno a Příjmení ': 'A', 'Číslo účtu ': '19-2000145399/0800',
+    'Celkem žádám o proplacení': '10' });
+  const row2 = submit(env, { 'Jméno a Příjmení ': 'B', 'Způsob úhrady': KARTOU, 'Celkem žádám o proplacení': '10' });
+  let active = row;
+  env.ctx.SpreadsheetApp.getActiveSheet = () => Object.assign({}, env.sheet, {
+    getActiveRange: () => ({ getRow: () => active }) });
+  env.ctx.coverSheetForActiveRow();
+  assert.match(env.calls.dialogs.pop().alert, /až po schválení.*Podáno/);
+  active = row2;
+  env.ctx.coverSheetForActiveRow();
+  assert.match(env.calls.dialogs.pop().alert, /jen k proplacení/);
+  assert.equal(env.calls.files.length, 0);
 });
