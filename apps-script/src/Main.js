@@ -51,8 +51,10 @@ function onFormSubmit(e) {
         .map(function (r) { return r[0]; });
       var year = new Date().getFullYear();
       id = formatRequestId(year, nextSequence(ids, year));
+      // Platba kartou se neproplácí, takže nemá variabilní symbol.
+      var typ = requestType(namedValue(nv, OTAZKY.zpusobUhrady));
       sheet.getRange(row, cols['ID']).setValue(id);
-      sheet.getRange(row, cols['VS']).setValue(idToVs(id));
+      if (typ === TYPY.PROPLACENI) sheet.getRange(row, cols['VS']).setValue(idToVs(id));
       sheet.getRange(row, cols['Stav']).setValue(STAVY.PODANO);
       SpreadsheetApp.flush();
     } finally {
@@ -61,7 +63,8 @@ function onFormSubmit(e) {
 
     var req = {
       id: id,
-      vs: idToVs(id),
+      typ: typ,
+      vs: typ === TYPY.PROPLACENI ? idToVs(id) : '',
       jmeno: namedValue(nv, OTAZKY.jmeno),
       email: namedValue(nv, OTAZKY.email),
       ucet: namedValue(nv, OTAZKY.ucet),
@@ -70,8 +73,10 @@ function onFormSubmit(e) {
       akce: namedValue(nv, OTAZKY.akce),
       doklady: namedValue(nv, OTAZKY.doklady),
       skeny: extractDriveIds(namedValue(nv, OTAZKY.skeny)),
+      karta: namedValue(nv, OTAZKY.karta),
       rowUrl: rowUrl(sheet, row)
     };
+    req.karty = typ === TYPY.KARTA ? readCards(cfg) : null;
     req.pocetSkenu = req.skeny.length;
     req.varovani = computeWarnings(req);
 
@@ -89,12 +94,13 @@ function onFormSubmit(e) {
   }
 }
 
-/** Přejmenuje přílohy na <ID>_<jméno>_<účel>_<částka>Kc_NN.ext. Chyby jen loguje. */
+/** Přejmenuje přílohy na <ID>_<jméno>_<účel>[_KARTA]_<částka>Kc_NN.ext. Chyby jen loguje. */
 function renameAttachments(req) {
   req.skeny.forEach(function (fileId, i) {
     try {
       var f = DriveApp.getFileById(fileId);
-      f.setName(attachmentName(req.id, req.jmeno, req.oddil, req.castka, i, f.getName()));
+      f.setName(attachmentName(req.id, req.jmeno, req.oddil, req.castka, i, f.getName(),
+        req.typ === TYPY.KARTA ? 'KARTA' : ''));
     } catch (err) {
       Logger.log('Přejmenování přílohy ' + fileId + ' selhalo: ' + err);
     }
@@ -102,6 +108,23 @@ function renameAttachments(req) {
 }
 
 function sendConfirmationEmail(req) {
+  if (req.typ === TYPY.KARTA) {
+    MailApp.sendEmail({
+      to: req.email,
+      subject: 'Doklad ' + req.id + ' k platbě kartou přijat',
+      body: 'Ahoj,\n\ndíky, dostali jsme doklad k platbě střediskovou kartou. ' +
+        'Nic se ti proplácet nebude.\n\n' +
+        'Číslo dokladu: ' + req.id + '\n' +
+        'Karta: ' + (req.karta || '(neuvedena)') + '\n' +
+        'Částka: ' + (isNaN(req.castka) ? '(neuvedena)' : formatCzk(req.castka)) + '\n' +
+        'Účel: ' + (req.oddil || '-') + '\n' +
+        (req.akce ? 'Akce / dotace: ' + req.akce + '\n' : '') +
+        'Počet příloh: ' + req.pocetSkenu + '\n\n' +
+        'Kdyby s dokladem něco nebylo v pořádku, ozveme se ti.\n\n' +
+        'Účetní tým'
+    });
+    return;
+  }
   MailApp.sendEmail({
     to: req.email,
     subject: 'Žádost o proplacení ' + req.id + ' přijata',
@@ -135,7 +158,7 @@ function onStatusEdit(e) {
 
   try {
     var today = Utilities.formatDate(new Date(), 'Europe/Prague', 'yyyy-MM-dd');
-    if (stav === STAVY.SCHVALENO) {
+    if (stav === STAVY.SCHVALENO || stav === STAVY.PRIJATO) {
       sheet.getRange(row, cols['Schválil']).setValue(kdo);
       sheet.getRange(row, cols['Schváleno dne']).setValue(today);
     }
@@ -172,12 +195,14 @@ function onStatusChanged(cfg, sheet, row, stav, kdo) {
     ikony[STAVY.ZAMITNUTO] = '⛔';
     ikony[STAVY.PROPLACENO] = '✅';
     ikony[STAVY.ZAUCTOVANO] = '📒';
+    ikony[STAVY.PRIJATO] = '👌';
+    var platit = stav === STAVY.SCHVALENO && req.typ === TYPY.PROPLACENI;
     slackPost(cfg, (ikony[stav] || 'ℹ️') + ' *' + slackEscape(stav) + '* · ' + slackEscape(info) +
-      (stav === STAVY.SCHVALENO && !cfg.slackPostQr
+      (platit && !cfg.slackPostQr
         ? '\n💳 K proplacení: v tabulce menu *Proplácení → QR platby* (platit s VS ' + slackEscape(req.vs) + ')'
         : ''),
       req.slackTs);
-    if (stav === STAVY.SCHVALENO && cfg.slackPostQr) {
+    if (platit && cfg.slackPostQr) {
       try {
         postQrToSlack(cfg, req);
       } catch (err) {
@@ -188,19 +213,26 @@ function onStatusChanged(cfg, sheet, row, stav, kdo) {
     }
   }
 
-  var notifikovat = [STAVY.SCHVALENO, STAVY.VRACENO, STAVY.ZAMITNUTO, STAVY.PROPLACENO];
+  // U platby kartou žadatele zajímá jen to, že má doklad doplnit (nebo že ho hospodář neuznal).
+  var karta = req.typ === TYPY.KARTA;
+  var notifikovat = karta
+    ? [STAVY.VRACENO, STAVY.ZAMITNUTO]
+    : [STAVY.SCHVALENO, STAVY.VRACENO, STAVY.ZAMITNUTO, STAVY.PROPLACENO];
   if (cfg.sendConfirmationEmail && req.email && notifikovat.indexOf(stav) !== -1) {
     var duvod = req.poznamka
       ? '\nPoznámka hospodáře: ' + req.poznamka + '\n'
       : ([STAVY.VRACENO, STAVY.ZAMITNUTO].indexOf(stav) !== -1
         ? '\nDůvod ti sdělí ' + (kdo || 'hospodář') + '.\n' : '');
+    var castka = isNaN(req.castka) ? '' : ' (' + formatCzk(req.castka) + ')';
     MailApp.sendEmail({
       to: req.email,
-      subject: 'Žádost o proplacení ' + req.id + ': ' + stav,
-      body: 'Ahoj,\n\ntvoje žádost o proplacení ' + req.id +
-        (isNaN(req.castka) ? '' : ' (' + formatCzk(req.castka) + ')') +
-        ' má nový stav: ' + stav + '.\n' + duvod +
-        (stav === STAVY.VRACENO ? '\nProsím doplň žádost a pošli ji znovu.\n' : '') +
+      subject: (karta ? 'Doklad ' + req.id + ' k platbě kartou: ' : 'Žádost o proplacení ' + req.id + ': ') + stav,
+      body: 'Ahoj,\n\n' +
+        (karta ? 'tvůj doklad k platbě střediskovou kartou ' : 'tvoje žádost o proplacení ') + req.id +
+        castka + ' má nový stav: ' + stav + '.\n' + duvod +
+        (stav === STAVY.VRACENO
+          ? (karta ? '\nProsím doplň ho a pošli znovu přes formulář.\n' : '\nProsím doplň žádost a pošli ji znovu.\n')
+          : '') +
         '\nÚčetní tým'
     });
   }

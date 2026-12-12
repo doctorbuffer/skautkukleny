@@ -20,6 +20,7 @@
  *   SEND_CONFIRMATION_EMAIL  "false" vypne potvrzovací e-maily žadatelům
  *   RENAME_ATTACHMENTS     "false" vypne přejmenování příloh
  *   RESPONSES_SHEET_NAME   název listu s odpověďmi (výchozí "Odpovědi formuláře 1")
+ *   CARDS_SHEET_NAME       název listu se seznamem střediskových karet (výchozí "Karty")
  */
 function getConfig() {
   var p = PropertiesService.getScriptProperties().getProperties();
@@ -43,7 +44,8 @@ function getConfig() {
     fioLookbackDays: p.FIO_LOOKBACK_DAYS ? Number(p.FIO_LOOKBACK_DAYS) : 60,
     sendConfirmationEmail: flag('SEND_CONFIRMATION_EMAIL', true),
     renameAttachments: flag('RENAME_ATTACHMENTS', true),
-    responsesSheetName: p.RESPONSES_SHEET_NAME || 'Odpovědi formuláře 1'
+    responsesSheetName: p.RESPONSES_SHEET_NAME || 'Odpovědi formuláře 1',
+    cardsSheetName: p.CARDS_SHEET_NAME || 'Karty'
   };
 }
 

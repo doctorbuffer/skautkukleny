@@ -33,6 +33,26 @@ Odesílá je účet vlastníka skriptu přes `MailApp`. Vypnout je jde vlastnost
 >
 > Účetní tým
 
+### E1k – Potvrzení přijetí dokladu (platba kartou)
+*Kdy:* hned po odeslání formuláře s odpovědí „…kartou…“. *Kód:* `Main.js` → `sendConfirmationEmail`.
+
+> **Předmět:** Doklad {ID} k platbě kartou přijat
+>
+> Ahoj,
+>
+> díky, dostali jsme doklad k platbě střediskovou kartou. Nic se ti proplácet nebude.
+>
+> Číslo dokladu: {ID}
+> Karta: {karta, např. …1234 – Vlčata}
+> Částka: {částka}
+> Účel: {účel}
+> Akce / dotace: {akce} ← *řádek jen když je vyplněná*
+> Počet příloh: {počet}
+>
+> Kdyby s dokladem něco nebylo v pořádku, ozveme se ti.
+>
+> Účetní tým
+
 ### E2 – Změna stavu
 *Kdy:* při změně stavu na *Schváleno*, *Vráceno k doplnění*, *Zamítnuto* nebo *Proplaceno*.
 Změnu může udělat tlačítko ve Slacku, ruční úprava v tabulce nebo spárování platby z Fio.
@@ -55,6 +75,11 @@ Doplněk:
 | Vráceno nebo Zamítnuto a poznámka je prázdná | `Důvod ti sdělí {kdo změnil stav, např. @hospodar}.` |
 | Vráceno (navíc) | `Prosím doplň žádost a pošli ji znovu.` |
 
+**Platba kartou:** e-mail chodí jen při *Vráceno k doplnění* a *Zamítnuto*. Předmět je
+`Doklad {ID} k platbě kartou: {stav}` a první věta zní „tvůj doklad k platbě střediskovou
+kartou {ID} ({částka}) má nový stav: {stav}.“ Při vrácení je místo výzvy výše
+`Prosím doplň ho a pošli znovu přes formulář.`
+
 ---
 
 ## 2. Slack – hlavní zpráva žádosti
@@ -72,6 +97,9 @@ Jedna zpráva v kanálu, překresluje se při každé změně stavu. *Kód:* `Li
 >
 > Stav: *{stav}* · {kdo, datum} · VS {VS} ← *„kdo, datum“ až po první změně stavu*
 
+Platba kartou má jiný začátek:
+> 💳 *{ID}* · {jméno} odevzdává doklad k platbě kartou {karta nebo „(karta neuvedena)“} · *{částka}* · {účel} · {akce}
+
 Text notifikace (náhled v upozornění na mobilu):
 `🧾 *{ID}* · {jméno} žádá o proplacení *{částka}* · {účel} · {akce} – {stav}`
 
@@ -82,7 +110,9 @@ Text notifikace (náhled v upozornění na mobilu):
 | Podáno | **Schválit** (zelené) · Vrátit k doplnění · Zamítnout (červené) |
 | Vráceno k doplnění | **Schválit** · Zamítnout |
 | Schváleno | Označit jako proplacené |
-| Proplaceno, Zamítnuto, Zaúčtováno | žádná |
+| Proplaceno, Zamítnuto, Zaúčtováno, Doklad přijat | žádná |
+| Podáno – platba kartou | **Doklad v pořádku** (zelené) · Vrátit k doplnění |
+| Vráceno k doplnění – platba kartou | **Doklad v pořádku** |
 
 Potvrzovací okna:
 
@@ -99,6 +129,11 @@ Potvrzovací okna:
 - Číslo účtu neprošlo kontrolou – ověř v tabulce.
 - Žádost nemá přiložený doklad.
 
+U platby kartou se účet nekontroluje a místo poslední věty se ukáže:
+- Není vybraná karta.
+- Karta …{čtyřčíslí} není v listu Karty.
+- Chybí sken dokladu – u platby kartou je to jediný podklad pro účetnictví.
+
 ---
 
 ## 3. Slack – vlákno žádosti
@@ -108,7 +143,7 @@ Potvrzovací okna:
 
 > {ikona} *{stav}* · {kdo}, {datum}
 
-Ikony: 👍 Schváleno · ↩️ Vráceno k doplnění · ⛔ Zamítnuto · ✅ Proplaceno · 📒 Zaúčtováno.
+Ikony: 👍 Schváleno · ↩️ Vráceno k doplnění · ⛔ Zamítnuto · ✅ Proplaceno · 📒 Zaúčtováno · 👌 Doklad přijat.
 
 `{kdo}` podle toho, jak se stav změnil:
 
@@ -144,6 +179,7 @@ Přidává se k V1 při schválení:
 |---|---|
 | Kliká někdo, kdo není schvalovatel | 🙅 Žádosti může schvalovat jen vedoucí střediska, hospodář nebo pověřená osoba. (tvoje Slack ID: {U…}) |
 | Žádost není v tabulce | Žádost {ID} jsem v tabulce nenašel. |
+| Tlačítko nepatří k typu žádosti (např. Schválit u karty) | Akci „{tlačítko}“ nejde u žádosti {ID} ({Proplacení/Karta}) provést. |
 | Akce v aktuálním stavu nejde | Žádost {ID} už je ve stavu „{stav}“, akci „{tlačítko}“ nelze provést. |
 | Po Vrátit / Zamítnout | Žadatel dostal e-mail o změně stavu. Napiš mu prosím důvod – do vlákna, nebo do sloupce „Poznámka hospodáře“ v tabulce. |
 | Chyba skriptu | ⚠️ Akci se nepodařilo dokončit, správce dostal upozornění. |
@@ -185,12 +221,13 @@ Další texty v dialogu:
 > *nebo, když e-mail nezjistí:* Skript nezjistil tvůj e-mail. Bývá to tím, že jsi v prohlížeči přihlášen(a) k více Google účtům – otevři tabulku v anonymním okně jen s jedním účtem.
 
 ### T5 – Hodnoty ve sloupcích
-- **Stav:** Podáno, Schváleno, Vráceno k doplnění, Zamítnuto, Proplaceno, Zaúčtováno.
+- **Stav:** Podáno, Schváleno, Vráceno k doplnění, Zamítnuto, Proplaceno, Zaúčtováno, Doklad přijat.
 - **Schválil:** `Slack: {slack jméno} ({U…})` nebo e-mail.
 - **Popis ochrany rozsahu:** Proplácení – správní sloupce.
 
 ### T6 – Názvy příloh na Drive
-`{ID}_{jméno a příjmení}_{účel}_{částka}Kc_{pořadí}.{přípona}`. Jméno a účel jsou bez diakritiky, malými písmeny a s pomlčkami, jméno má max. 40 znaků. Příklad: `2026-0183_jana-novakova_vlcata_1161,58Kc_01.jpg`
+`{ID}_{jméno a příjmení}_{účel}_{částka}Kc_{pořadí}.{přípona}`. Jméno a účel jsou bez diakritiky, malými písmeny a s pomlčkami, jméno má max. 40 znaků. Příklad: `2026-0183_jana-novakova_vlcata_1161,58Kc_01.jpg`. U platby kartou je před částkou
+`_KARTA`: `2026-0190_jana-novakova_vlcata_KARTA_500Kc_01.jpg`.
 
 ---
 

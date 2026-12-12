@@ -12,6 +12,10 @@ Skript je vázaný na tabulku „Proplacení dokladů (Odpovědi)“. Dělá toh
   - doplní, kdo a kdy žádost schválil, případně datum proplacení,
   - napíše do Slack vlákna a pošle žadateli e-mail,
   - po schválení nahraje do vlákna **QR platbu** (vypnout: `SLACK_POST_QR=false`).
+- **Doklady placené střediskovou kartou** (odpověď „…kartou…“ na otázku *Způsob úhrady*):
+  bez VS, QR a párování s Fio. Ve Slacku mají tlačítko **Doklad v pořádku** a ověřují se
+  proti listu **Karty** (sloupce `Poslední 4 číslice`, `Označení`). Podrobnosti jsou
+  v `docs/proplaceni-dokladu-navrh.md`, část 4a.
 - **Menu *Proplácení → QR platby*:** dialog se všemi schválenými žádostmi. Každá má QR kód
   (formát QR Platba / SPAYD) s účtem, částkou, VS a zprávou. Hospodář ho naskenuje
   v mobilním bankovnictví. Dialog smí otevřít jen `APPROVERS`.
@@ -71,7 +75,9 @@ Skript je vázaný na tabulku „Proplacení dokladů (Odpovědi)“. Dělá toh
    Volitelné klíče jsou popsané v `src/Config.js`.
 4. **Triggery:** v editoru *Spouštěče* smažte starý trigger `onFormSubmit`. Pak v tabulce
    spusťte *Proplácení → Instalovat triggery*.
-5. V tabulce spusťte *Proplácení → Nastavit tabulku*. Přidá správní sloupce, rozbalovací
+5. Založte list **Karty** se sloupci `Poslední 4 číslice` (formát *Prostý text*) a `Označení`.
+   Jiný název listu nastavíte vlastností `CARDS_SHEET_NAME`.
+6. V tabulce spusťte *Proplácení → Nastavit tabulku*. Přidá správní sloupce, rozbalovací
    seznam stavů a ochranu správních sloupců. Potom spusťte *Doplnit ID starším žádostem*.
 
 ### Fio token
@@ -89,9 +95,11 @@ Tlačítka v ní odpovídají aktuálnímu stavu:
 | Stav | Tlačítka |
 |---|---|
 | Podáno | **Schválit** · Vrátit k doplnění · Zamítnout |
+| Podáno – platba kartou | **Doklad v pořádku** · Vrátit k doplnění |
+| Vráceno k doplnění – platba kartou | **Doklad v pořádku** |
 | Vráceno k doplnění | **Schválit** · Zamítnout |
 | Schváleno | Označit jako proplacené (pokud se platba nespáruje z Fio sama) |
-| Proplaceno, Zamítnuto, Zaúčtováno | žádná |
+| Proplaceno, Zamítnuto, Zaúčtováno, Doklad přijat | žádná |
 
 Kliknutí:
 - zapíše stav do tabulky, u schválení i kdo a kdy,

@@ -10,7 +10,21 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const HEADERS = ['Časová značka', 'E-mailová adresa', 'Jméno a Příjmení ', 'Číslo účtu ', 'Doklady',
-  'Celkem žádám o proplacení', 'Doklady (čitelný sken/fotka)', 'Oddíl', 'Akce / dotace'];
+  'Celkem žádám o proplacení', 'Doklady (čitelný sken/fotka)', 'Oddíl', 'Akce / dotace',
+  'Způsob úhrady', 'Která karta'];
+
+const KARTOU = 'Střediskovou kartou – jen odevzdávám doklad';
+
+/** List „Karty“ jako jednoduchý mock (jen čtení). */
+function makeCardsSheet(values) {
+  return {
+    getLastRow: () => values.length,
+    getLastColumn: () => Math.max(...values.map(r => r.length)),
+    getRange: (r, c, nr, nc) => ({
+      getValues: () => values.slice(r - 1, r - 1 + nr).map(row => row.slice(c - 1, c - 1 + nc))
+    })
+  };
+}
 
 function makeSheet() {
   const data = [HEADERS.slice()];
@@ -42,15 +56,16 @@ function makeSheet() {
   return sheet;
 }
 
-function loadScript(props, fetchHandler, sessionEmail = '') {
+function loadScript(props, fetchHandler, sessionEmail = '', cards = null) {
   const sheet = makeSheet();
+  const cardsSheet = cards ? makeCardsSheet(cards) : null;
   const calls = { slack: [], mail: [], ephemeral: [], renamed: [], dialogs: [], uploads: [] };
   let tsCounter = 100;
   const ctx = {
     console,
     PropertiesService: { getScriptProperties: () => ({ getProperties: () => props }) },
     SpreadsheetApp: {
-      getActive: () => ({ getSheetByName: () => sheet }), flush: () => {},
+      getActive: () => ({ getSheetByName: n => (n === 'Karty' ? cardsSheet : sheet) }), flush: () => {},
       getUi: () => ({ showModalDialog: (h, t) => calls.dialogs.push({ html: h.html, title: t }),
         alert: m => calls.dialogs.push({ alert: m }) })
     },
@@ -288,4 +303,81 @@ test('QR dialog je jen pro schvalovatele', () => {
     () => { throw new Error(); }, 'jiny@example.invalid');
   env2.ctx.showPaymentQrDialog();
   assert.match(env2.calls.dialogs.pop().alert, /vidí jako: jiny@example.invalid/);
+});
+
+test('platba kartou: bez VS a QR, tlačítko Doklad v pořádku, Fio ji nepáruje', () => {
+  const env = loadScript(PROPS, () => ({ getResponseCode: () => 200, getContentText: () => JSON.stringify({
+    accountStatement: { transactionList: { transaction: [
+      { column0: { value: '2026-12-10+0100' }, column1: { value: -500 }, column22: { value: 7 } }
+    ] } } }) }), '', [['Poslední 4 číslice', 'Označení'], [1234, 'Vlčata'], ['0042', 'Hospodář']]);
+
+  const row = submit(env, {
+    'E-mailová adresa': 'zadatel@example.invalid', 'Jméno a Příjmení ': 'Jana Testová',
+    'Způsob úhrady': KARTOU, 'Která karta': '…1234 – Vlčata', 'Doklady': 'Potraviny na výpravu 500 Kč',
+    'Celkem žádám o proplacení': '500', 'Oddíl': 'Vlčata',
+    'Doklady (čitelný sken/fotka)': 'https://drive.google.com/open?id=1AbCdEfGhIjKlMn'
+  });
+  const r = () => env.sheet.data[row - 1];
+  assert.equal(r()[col(env, 'ID')], '2026-0001');
+  assert.equal(r()[col(env, 'VS')] ?? '', '', 'platba kartou nemá VS');
+  assert.equal(r()[col(env, 'Stav')], 'Podáno');
+  assert.deepEqual(env.calls.renamed, [['1AbCdEfGhIjKlMn', '2026-0001_jana-testova_vlcata_KARTA_500Kc_01.jpg']]);
+
+  const main = env.calls.slack[0].body;
+  assert.match(main.text, /💳.*odevzdává doklad k platbě kartou …1234 – Vlčata/);
+  assert.ok(!JSON.stringify(main.blocks).includes('⚠️'), 'karta je v listu Karty, sken je');
+  const btns = main.blocks.find(b => b.type === 'actions').elements.map(e => e.action_id);
+  assert.deepEqual(btns, ['proplaceni_prijmout', 'proplaceni_vratit']);
+  assert.match(env.calls.mail[0].subject, /Doklad 2026-0001 k platbě kartou přijat/);
+  assert.match(env.calls.mail[0].body, /Nic se ti proplácet nebude/);
+  assert.ok(!/variabilním symbolem/.test(env.calls.mail[0].body));
+
+  // Tlačítko pro proplacení (ze staré zprávy / podvržené) u karty nejde.
+  click(env, 'schvalit', '2026-0001');
+  assert.equal(r()[col(env, 'Stav')], 'Podáno');
+  assert.match(env.calls.ephemeral.pop(), /nejde u žádosti 2026-0001 \(Karta\)/);
+
+  env.calls.slack.length = 0;
+  const maily = env.calls.mail.length;
+  click(env, 'prijmout', '2026-0001');
+  assert.equal(r()[col(env, 'Stav')], 'Doklad přijat');
+  assert.equal(r()[col(env, 'Schválil')], 'Slack: hospodar (U1)');
+  assert.equal(env.calls.uploads.length, 0, 'žádné QR');
+  assert.equal(env.calls.mail.length, maily, 'po přijetí dokladu se žadateli nepíše');
+  const update = env.calls.slack.find(c => c.method === 'chat.update');
+  assert.equal(update.body.blocks.find(b => b.type === 'actions'), undefined);
+  assert.ok(env.calls.slack.some(c => /👌 \*Doklad přijat\*/.test(c.body.text || '')));
+
+  // Ani ručně nastavené Schváleno se u karty nepáruje s Fio.
+  env.sheet.getRange(row, col(env, 'Stav') + 1).setValue('Schváleno');
+  env.ctx.syncFioPayments();
+  assert.equal(r()[col(env, 'Stav')], 'Schváleno');
+});
+
+test('platba kartou: varování na neznámou kartu a chybějící sken, vrácení pošle e-mail', () => {
+  const env = loadScript(PROPS, () => { throw new Error('Fio se nemá volat'); }, '',
+    [['Poslední 4 číslice', 'Označení'], ['1234', 'Vlčata']]);
+  submit(env, { 'E-mailová adresa': 'a@example.invalid', 'Jméno a Příjmení ': 'A', 'Způsob úhrady': KARTOU,
+    'Která karta': '…9999', 'Celkem žádám o proplacení': '10', 'Oddíl': 'Roveři' });
+  const blocks = JSON.stringify(env.calls.slack[0].body.blocks);
+  assert.match(blocks, /Karta …9999 není v listu Karty/);
+  assert.match(blocks, /Chybí sken dokladu/);
+  assert.ok(!/Číslo účtu/.test(blocks), 'účet se u karty nekontroluje');
+  click(env, 'vratit', '2026-0001');
+  assert.equal(env.calls.mail.at(-1).subject, 'Doklad 2026-0001 k platbě kartou: Vráceno k doplnění');
+  assert.match(env.calls.mail.at(-1).body, /doplň ho a pošli znovu/);
+  // Po vrácení jde doklad znovu přijmout, varování ve zprávě zůstávají.
+  click(env, 'prijmout', '2026-0001');
+  assert.equal(env.sheet.data[1][col(env, 'Stav')], 'Doklad přijat');
+  const upd = env.calls.slack.filter(c => c.method === 'chat.update').at(-1);
+  assert.match(JSON.stringify(upd.body.blocks), /není v listu Karty/);
+});
+
+test('bez listu Karty se karta neověřuje, jen se hlídá, že je vybraná', () => {
+  const env = loadScript(PROPS, () => { throw new Error(); });
+  submit(env, { 'Jméno a Příjmení ': 'A', 'Způsob úhrady': KARTOU, 'Která karta': '…9999',
+    'Celkem žádám o proplacení': '10' });
+  submit(env, { 'Jméno a Příjmení ': 'B', 'Způsob úhrady': KARTOU, 'Celkem žádám o proplacení': '10' });
+  assert.ok(!/není v listu/.test(JSON.stringify(env.calls.slack[0].body.blocks)));
+  assert.match(JSON.stringify(env.calls.slack[1].body.blocks), /Není vybraná karta/);
 });

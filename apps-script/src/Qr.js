@@ -23,7 +23,7 @@ function showPaymentQrDialog() {
   var items = [];
   for (var row = 2; row <= sheet.getLastRow(); row++) {
     var req = readRequest(sheet, row);
-    if (req.stav === STAVY.SCHVALENO) items.push(req);
+    if (req.stav === STAVY.SCHVALENO && req.typ === TYPY.PROPLACENI) items.push(req);
   }
   var html = HtmlService.createHtmlOutput(buildQrDialogHtml(items)).setWidth(760).setHeight(640);
   SpreadsheetApp.getUi().showModalDialog(html, 'QR platby – schválené žádosti (' + items.length + ')');

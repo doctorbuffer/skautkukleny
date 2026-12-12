@@ -25,6 +25,7 @@ function syncFioPayments() {
   var cols = ensureAdminColumns(sheet);
   var headers = getHeaders(sheet);
   var castkaCol = findColumn(headers, OTAZKY.castka);
+  var zpusobCol = findColumn(headers, OTAZKY.zpusobUhrady);
   var last = sheet.getLastRow();
   if (last < 2) return;
 
@@ -32,6 +33,8 @@ function syncFioPayments() {
   var open = [];
   data.forEach(function (r, i) {
     if (r[cols['Stav'] - 1] !== STAVY.SCHVALENO) return;
+    // Doklady placené kartou se neproplácejí (stav Schváleno by u nich šlo nastavit jen ručně).
+    if (zpusobCol !== -1 && requestType(r[zpusobCol]) === TYPY.KARTA) return;
     open.push({
       row: i + 2,
       id: String(r[cols['ID'] - 1]),
