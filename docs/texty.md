@@ -95,7 +95,7 @@ Jedna zpráva v kanálu, překresluje se při každé změně stavu. *Kód:* `Li
 > *Počet příloh:* {počet} · [Otevřít žádost v tabulce]
 > ⚠️ {varování, každé na řádek, viz S3} ← *jen když nějaké jsou*
 >
-> Stav: *{stav}* · {kdo, datum} · VS {VS} ← *„kdo, datum“ až po první změně stavu*
+> Stav: *{stav}* · {kdo, datum} · VS {VS} · 🧾 OZ/FP založeno ({kdo}, {datum}) ← *„kdo, datum“ až po první změně stavu, OZ/FP až po kliknutí na tlačítko*
 
 Platba kartou má jiný začátek:
 > 💳 *{ID}* · {jméno} odevzdává doklad k platbě kartou {karta, jen když je vyplněná} · *{částka}* · {oddíl} · {účel}
@@ -109,8 +109,11 @@ Text notifikace (náhled v upozornění na mobilu):
 |---|---|
 | Podáno | **Schválit** (zelené) · Vrátit k doplnění · Zamítnout (červené) |
 | Vráceno k doplnění | **Schválit** · Zamítnout |
-| Schváleno | Označit jako proplacené |
-| Proplaceno, Zamítnuto, Zaúčtováno, Doklad přijat | žádná |
+| Schváleno | Označit jako proplacené · OZ/FP založeno |
+| Proplaceno, Zaúčtováno, Doklad přijat | OZ/FP založeno |
+| Zamítnuto | žádná |
+
+*OZ/FP založeno* stav nemění. Po kliknutí zmizí; ukazuje se jen, dokud není OZ/FP zapsané.
 | Podáno – platba kartou | **Doklad v pořádku** (zelené) · Vrátit k doplnění |
 | Vráceno k doplnění – platba kartou | **Doklad v pořádku** |
 
@@ -178,6 +181,10 @@ Když nahrání do Slacku selže:
 Když košilku nejde vytvořit:
 > ⚠️ Účetní košilku se nepodařilo vytvořit. V tabulce ji vystavíš přes *Proplácení → Účetní košilka (vybraný řádek)*.
 
+### V8 – OZ/FP založeno (tlačítko)
+*Kód:* `Main.js` → `onOzfpCreated`. Žadateli se nepíše.
+> 🧾 *OZ/FP založeno* v ESO · @{slack jméno}, {datum}
+
 ### V7 – E-mail s košilkou (jen když je vyplněné `KOSILKA_EMAIL`)
 *Předmět:* Účetní košilka {ID} – {jméno}, {částka}
 > V příloze je účetní košilka ke schválenému dokladu {ID}.
@@ -196,6 +203,8 @@ Když košilku nejde vytvořit:
 | Žádost není v tabulce | Žádost {ID} jsem v tabulce nenašel. |
 | Tlačítko nepatří k typu žádosti (např. Schválit u karty) | Akci „{tlačítko}“ nejde u žádosti {ID} ({Proplacení/Karta}) provést. |
 | Akce v aktuálním stavu nejde | Žádost {ID} už je ve stavu „{stav}“, akci „{tlačítko}“ nelze provést. |
+| OZ/FP před schválením | Žádost {ID} je ve stavu „{stav}“. OZ/FP jde označit až u schválené žádosti. |
+| OZ/FP už je zapsané | OZ/FP k žádosti {ID} už je založené ({kdo}, {datum}). |
 | Po Vrátit / Zamítnout | Žadatel dostal e-mail o změně stavu. Napiš mu prosím důvod – do vlákna, nebo do sloupce „Poznámka hospodáře“ v tabulce. |
 | Chyba skriptu | ⚠️ Akci se nepodařilo dokončit, správce dostal upozornění. |
 
@@ -238,6 +247,7 @@ Další texty v dialogu:
 ### T5 – Hodnoty ve sloupcích
 - **Stav:** Podáno, Schváleno, Vráceno k doplnění, Zamítnuto, Proplaceno, Zaúčtováno, Doklad přijat.
 - **Schválil:** `Slack: {slack jméno} ({U…})` nebo e-mail.
+- **OZ/FP založil:** `Slack: {slack jméno} ({U…})`; **OZ/FP založeno dne:** datum. Lze vyplnit i ručně.
 - **Popis ochrany rozsahu:** Proplácení – správní sloupce.
 
 ### T6 – Názvy příloh na Drive

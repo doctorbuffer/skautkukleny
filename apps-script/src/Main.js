@@ -10,27 +10,40 @@ function onOpen() {
     .addItem('QR platby (schválené žádosti)', 'showPaymentQrDialog')
     .addItem('Účetní košilka (vybraný řádek)', 'coverSheetForActiveRow')
     .addItem('Spárovat platby z Fio', 'syncFioPayments')
+    .addItem('Poslat týdenní souhrn do Slacku', 'weeklySummary')
     .addSeparator()
     .addItem('Instalovat triggery', 'installTriggers')
     .addToUi();
 }
 
-/** Nainstaluje triggery (spustit jednou ručně, z účtu vlastníka). */
+/**
+ * Nainstaluje triggery (spustit ručně z účtu vlastníka; znovu po změně FIO_TOKEN nebo SOUHRN).
+ * Fio párování jednou za hodinu jen s FIO_TOKEN, týdenní souhrn v pondělí mezi 8 a 9 h.
+ */
 function installTriggers() {
   var ss = SpreadsheetApp.getActive();
+  var cfg = getConfig();
   ScriptApp.getProjectTriggers().forEach(function (t) {
     var fn = t.getHandlerFunction();
-    if (['onFormSubmit', 'onStatusEdit', 'syncFioPayments'].indexOf(fn) !== -1) {
+    if (['onFormSubmit', 'onStatusEdit', 'syncFioPayments', 'weeklySummary'].indexOf(fn) !== -1) {
       ScriptApp.deleteTrigger(t);
     }
   });
   ScriptApp.newTrigger('onFormSubmit').forSpreadsheet(ss).onFormSubmit().create();
   // Instalovatelný onEdit – jednoduchý onEdit nesmí volat UrlFetch ani MailApp.
   ScriptApp.newTrigger('onStatusEdit').forSpreadsheet(ss).onEdit().create();
-  if (getConfig().fioToken) {
+  var extra = [];
+  if (cfg.fioToken) {
     ScriptApp.newTrigger('syncFioPayments').timeBased().everyHours(1).create();
+    extra.push('Fio každou hodinu');
   }
-  ss.toast('Triggery nainstalovány.', 'Proplácení');
+  if (cfg.weeklySummary && cfg.slackToken) {
+    ScriptApp.newTrigger('weeklySummary').timeBased()
+      .onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(8).create();
+    extra.push('souhrn v pondělí 8–9 h');
+  }
+  ss.toast('Triggery nainstalovány' + (extra.length ? ' (' + extra.join(', ') + ')' : '') + '.' +
+    (cfg.fioToken ? '' : ' Bez FIO_TOKEN se platby nepárují.'), 'Proplácení');
 }
 
 /** Trigger: odeslání formuláře. */
@@ -240,6 +253,22 @@ function onStatusChanged(cfg, sheet, row, stav, kdo) {
         '\nÚčetní tým'
     });
   }
+}
+
+/**
+ * Po kliknutí na „OZ/FP založeno“: překreslí zprávu (bez tlačítka, s poznámkou
+ * kdo a kdy) a napíše do vlákna. Stav se nemění, žadateli se nepíše.
+ */
+function onOzfpCreated(cfg, sheet, row, kdo) {
+  var req = readRequest(sheet, row);
+  if (!req.slackTs || !cfg.slackToken) return;
+  var main = buildRequestBlocks(req, req.stav || STAVY.PODANO, stateInfoFromRequest(req));
+  try {
+    slackUpdate(cfg, req.slackTs, main.text, main.blocks);
+  } catch (err) {
+    Logger.log('Úprava Slack zprávy ' + req.id + ' selhala: ' + err);
+  }
+  slackPost(cfg, '🧾 *OZ/FP založeno* v ESO · ' + slackEscape(whoAndWhen(kdo, req.ozfpDne)), req.slackTs);
 }
 
 function notifyAdmin(cfg, subject, err) {

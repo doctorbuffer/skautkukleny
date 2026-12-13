@@ -1,5 +1,6 @@
 # Proplácení dokladů – posouzení současného řešení a návrh zlepšení
 
+Verze 4 (13. 12. 2026): nové řešení je v ostrém provozu (část 5a).
 Verze 3 (12. 12. 2026): doplněné doklady placené střediskovou kartou (část 4a).
 
 **Podklady:**
@@ -43,7 +44,7 @@ formuláře proto odvozuji jen z dat v tabulce.
 |---|---|---|
 | K1 | **Slack bot token je natvrdo v kódu skriptu** (a ve všech jeho uložených verzích). | Token **zrušit a vydat nový**, uložit do *Script Properties*. Smazat ho jen z kódu nestačí, zůstává v historii verzí. |
 | K2 | **Do Slacku se posílají osobní údaje:** datum narození, bydliště, číslo účtu, e-mail. Vidí je celý kanál a zůstávají v historii. | Ve Slacku jen ID, jméno, částka, oddíl a popis. Údaje zůstanou jen v tabulce s omezeným přístupem. *(hotovo v novém skriptu)* |
-| K3 | **Datum narození a trvalé bydliště se sbírají zbytečně** (viz rešerše v části 3). | Z formuláře vypustit. |
+| K3 | **Datum narození a trvalé bydliště se sbírají zbytečně** (viz rešerše v části 3). | Z formuláře vypustit. *(hotovo: nový formulář se na ně neptá, migrace je nepřenesla)* |
 
 ### 🟠 Důležité
 
@@ -52,7 +53,7 @@ formuláře proto odvozuji jen z dat v tabulce.
 | D1 | Žádný stav žádosti v tabulce. Tlačítko ve Slack workflow nic nezapíše do tabulky, takže tabulka neví, co je proplacené. |
 | D2 | Doklady a částky jsou volný text. Celková částka se nekontroluje proti položkám, mísí se desetinná čárka a tečka. |
 | D3 | Oddíl je ve třech sloupcích s volným textem a akce / dotace se neeviduje vůbec. Přehled výdajů po oddílech a dotacích proto nejde sestavit. |
-| D4 | Testovací záznamy jsou v ostrých datech (oddíl „test“, částky 1 Kč). |
+| D4 | Testovací záznamy jsou v ostrých datech (oddíl „test“, částky 1 Kč). *(při migraci vynechány, viz 5a)* |
 | D5 | Skript sahá na pole podle pořadí, takže přidaná otázka ve formuláři rozbije zprávy. |
 | D6 | Chyby skriptu se jen logují a nikdo se o nich nedozví. |
 | D7 | Číslo účtu se nijak neověřuje. |
@@ -113,6 +114,11 @@ Podáno ──► Schváleno ──► Proplaceno ──► Zaúčtováno (v ESO
 | Proplaceno → Zaúčtováno | hospodář po zaúčtování v ESO |
 
 Každá změna stavu se objeví ve Slack vlákně žádosti a žadatel dostane e-mail.
+
+Mimo stavy: kdo zpracovává doklad, musí v ESO **ručně založit OZ (ostatní závazek) nebo
+FP (fakturu přijatou)**. Potvrdí to tlačítkem *OZ/FP založeno* ve Slack zprávě (u proplacení
+i platby kartou, jakmile je žádost schválená / doklad přijatý). Do tabulky se zapíše kdo
+a kdy; stav se nemění, protože úkon nezávisí na tom, jestli už je proplaceno.
 
 ### Formulář (ruční úpravy – skript je nedělá)
 
@@ -204,7 +210,8 @@ v cizí měně zůstanou k ručnímu spárování.
 ### Tabulka
 
 - Za odpovědi formuláře se přidají správní sloupce: `ID`, `Stav`, `Schválil`, `Schváleno dne`,
-  `Proplaceno dne`, `VS`, `Fio ID pohybu`, `Slack ts`, `Poznámka hospodáře`, `Košilka`.
+  `Proplaceno dne`, `VS`, `Fio ID pohybu`, `Slack ts`, `Poznámka hospodáře`, `Košilka`,
+  `OZ/FP založil`, `OZ/FP založeno dne`.
 - Upravovat je smí jen `APPROVERS`.
 - **Doporučeno ručně:**
   - list *Přehled* s kontingenční tabulkou (neproplaceno celkem, výdaje podle oddílu),
@@ -261,8 +268,8 @@ Doporučení:
 | Upozornění správce na chyby | ✅ kód |
 | Testy (`npm test`) | ✅ 29 testů |
 | Doklady placené kartou (část 4a): typ žádosti, stav *Doklad přijat*, list *Karty* | ✅ kód |
-| Úprava formuláře podle části 4 a 4a | ⏳ ručně |
-| Nasazení na kopii, test, pak ostrý provoz | ⏳ ručně |
+| Úprava formuláře podle části 4 a 4a | ✅ formulář v2 |
+| Nasazení na kopii, test, pak ostrý provoz | ✅ 13. 12. 2026 (část 5a) |
 
 ### Fáze 2 – schvalování ve Slacku a pohodlí hospodáře
 1. **Slack tlačítka *Schválit / Vrátit / Zamítnout / Označit jako proplacené*** – ✅ kód hotový.
@@ -281,9 +288,13 @@ Doporučení:
    účetnictví. U platby kartou se nevystavuje.
    Uloží se na Disk vedle skenů, odkaz do sloupce `Košilka`, PDF do Slack vlákna, volitelně
    e-mailem (`KOSILKA_EMAIL`). Podrobnosti v `apps-script/README.md`.
-4. Číselník akcí / dotací v listu *Číselníky* a jeho synchronizace do formuláře
+4. **Tlačítko *OZ/FP založeno*** – ✅ kód hotový (12/2026). Potvrzení, že je v ESO ručně
+   založený ostatní závazek nebo faktura přijatá. Zapíše kdo a kdy, stav nemění.
+5. Číselník akcí / dotací v listu *Číselníky* a jeho synchronizace do formuláře
    (`FormApp`, skript upraví možnosti v rozbalovacím seznamu).
-5. Týdenní souhrn do Slacku: „čeká na schválení X, na proplacení Y Kč“.
+6. **Týdenní souhrn do Slacku** – ✅ kód hotový (12/2026). V pondělí ráno: neproplacené žádosti
+   (čeká na schválení / na platbu / na žadatele, s částkami a stářím) a doklady bez založeného
+   OZ/FP. Zaúčtované doklady se neuvádějí.
 
 ### Fáze 3 – podle výsledku ověření v ESO
 - Export pro ESO, pokud ESO umí import.
@@ -302,6 +313,44 @@ Doporučení:
    - spárování platby,
    - doklad placený kartou: jedna stránka formuláře, tlačítko *Doklad v pořádku*, vrácení a přijetí.
 3. Teprve potom nasadit na ostrou tabulku a smazat starý trigger.
+   *Nakonec se do ostrého provozu převedla přímo testovací sada (formulář, tabulka a skript v2),
+   viz část 5a.*
+
+### 5a. Přechod do ostrého provozu (13. 12. 2026)
+
+**Rozhodnutí:** místo nasazení nového skriptu na původní tabulku se ostrým řešením stala
+testovací sada v2 (formulář, tabulka a skript „Proplácení - test“). Do ní se převedla data
+z původní tabulky. Změnila se jen konfigurace (ostrý Slack kanál, schvalovatelé, Fio token).
+
+| Co | Teď |
+|---|---|
+| Formulář | bývalý formulář v2, bez „v2“ v názvu |
+| Tabulka | „Proplacení dokladů (Odpovědi)“ (bývalá v2), list *Odpovědi formuláře 1* se nesmí přejmenovat |
+| Původní tabulka | přejmenovaná na „Proplacení dokladů (Odpovědi) OBSOLETE“, jen k nahlédnutí |
+| Skript | projekt vázaný na novou tabulku, verze 9, URL pro Slack *Interactivity* beze změny |
+| Slack | ostrý kanál, bot do něj musí být pozvaný (jinak `not_in_channel`) |
+
+**Migrace dat z původní tabulky** (původní tabulka se jen četla, vložení udělal Jakub ručně):
+- převedeno **165 žádostí z let 2022–2026**, 12 testovacích řádků vynecháno;
+- všechny ve stavu *Zaúčtováno*, způsob úhrady *Vlastními penězi – žádám o proplacení*;
+- ID a VS přidělené po letech v pořadí podání (2022: 36, 2023: 37, 2024: 35, 2025: 17,
+  2026: 40, poslední `2026-0040`);
+- oddíl z původního sloupce „Účel“: nejasné texty → *Středisko* (text zůstal v *Účel*),
+  „1. dívčí oddíl Lišek“ → *Skautky*, „10. oddíl“ → *Skauti*, „Včelky“ → *Světlušky*;
+- původní text dokladů je ve sloupci *Poznámka*;
+- datum narození a bydliště se nepřenášely (K3);
+- `Slack ts` a `Košilka` jsou prázdné, staré žádosti proto nemají tlačítka ani vlákno.
+
+**Ověřovací žádosti:** `2026-0041` (bot ještě nebyl v kanálu, zpráva nevznikla) a `2026-0042`
+(zpráva v ostrém kanálu v pořádku), obě *Zamítnuto*. V tabulce zůstávají; první ostrá
+žádost má `2026-0043`.
+
+**Ještě zbývá / ověřit:**
+- zrušit starý Slack token z původního skriptu (K1), pokud se to ještě nestalo;
+- omezit přístup k tabulce *OBSOLETE* (obsahuje data narození a adresy), později zvážit
+  smazání těchto sloupců;
+- rozhodnout o starých Slack vláknech s osobními údaji (K2);
+- párování plateb kartou s Fio, až bude ověřený formát karetních transakcí (část 4a).
 
 ---
 

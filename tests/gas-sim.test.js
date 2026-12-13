@@ -219,7 +219,7 @@ test('celý tok: formulář → schválení tlačítkem → spárování z Fio',
   const update = env.calls.slack.find(c => c.method === 'chat.update');
   assert.equal(update.body.ts, '101');
   const btns = update.body.blocks.find(b => b.type === 'actions').elements.map(e => e.action_id);
-  assert.deepEqual(btns, ['proplaceni_proplaceno']);
+  assert.deepEqual(btns, ['proplaceni_proplaceno', 'proplaceni_ozfp']);
   assert.equal(env.calls.mail.at(-1).subject, 'Žádost o proplacení 2026-0001: Schváleno');
   // QR platba ve vlákně (obrázek GIF), číslo účtu jen uvnitř QR, ne v textu.
   const done = env.calls.slack.filter(c => c.method === 'files.completeUploadExternal');
@@ -264,9 +264,62 @@ test('celý tok: formulář → schválení tlačítkem → spárování z Fio',
   assert.equal(r()[col(env, 'Fio ID pohybu')], '999');
   assert.equal(r()[col(env, 'Proplaceno dne')], '2026-12-10');
   const final = env.calls.slack.find(c => c.method === 'chat.update');
-  assert.equal(final.body.blocks.find(b => b.type === 'actions'), undefined);
+  assert.deepEqual(final.body.blocks.find(b => b.type === 'actions').elements.map(e => e.action_id),
+    ['proplaceni_ozfp'], 'po proplacení zbývá jen OZ/FP');
 
   assert.equal(env.calls.files.length, 1, 'po proplacení žádná další košilka');
+
+  // Účetní založí OZ/FP v ESO: zapíše se kdo a kdy, stav se nemění, žadateli se nepíše.
+  env.calls.slack.length = 0;
+  const maily = env.calls.mail.length;
+  click(env, 'ozfp', '2026-0001');
+  assert.equal(r()[col(env, 'Stav')], 'Proplaceno');
+  assert.equal(r()[col(env, 'OZ/FP založil')], 'Slack: hospodar (U1)');
+  assert.equal(r()[col(env, 'OZ/FP založeno dne')], '2026-12-11');
+  assert.equal(env.calls.mail.length, maily);
+  const poOz = env.calls.slack.find(c => c.method === 'chat.update');
+  assert.equal(poOz.body.ts, '101');
+  assert.equal(poOz.body.blocks.find(b => b.type === 'actions'), undefined);
+  assert.match(JSON.stringify(poOz.body.blocks), /Stav: \*Proplaceno\* · 10\. 12\. 2026 · VS 20260001 · 🧾 OZ\/FP založeno \(@hospodar, 11\. 12\. 2026\)/);
+  const vlakno = env.calls.slack.filter(c => c.method === 'chat.postMessage');
+  assert.equal(vlakno.length, 1);
+  assert.equal(vlakno[0].body.thread_ts, '101');
+  assert.match(vlakno[0].body.text, /🧾 \*OZ\/FP založeno\* v ESO · @hospodar, 11\. 12\. 2026/);
+  assert.equal(env.calls.files.length, 1, 'OZ/FP nevystavuje košilku');
+
+  // Druhé kliknutí (stará zpráva) nic nepřepíše.
+  click(env, 'ozfp', '2026-0001', 'U1');
+  assert.match(env.calls.ephemeral.pop(), /už je založené \(@hospodar, 11\. 12\. 2026\)/);
+});
+
+test('OZ/FP: nejde před schválením, u platby kartou jde po přijetí dokladu', () => {
+  const env = loadScript(PROPS, () => { throw new Error('Fio se nemá volat'); });
+  const row = submit(env, { 'E-mailová adresa': 'a@example.invalid', 'Jméno a Příjmení ': 'A',
+    'Způsob úhrady': KARTOU, 'Celkem žádám o proplacení': '10', 'Oddíl': 'Roveři',
+    'Doklady (čitelný sken/fotka)': 'https://drive.google.com/open?id=1AbCdEfGhIjKlMn' });
+  const r = () => env.sheet.data[row - 1];
+  click(env, 'ozfp', '2026-0001');
+  assert.equal(r()[col(env, 'OZ/FP založil')] ?? '', '');
+  assert.match(env.calls.ephemeral.pop(), /ve stavu „Podáno“\. OZ\/FP jde označit až u schválené žádosti/);
+
+  click(env, 'ozfp', '2026-0001', 'U9');
+  assert.equal(r()[col(env, 'OZ/FP založil')] ?? '', '', 'jen schvalovatelé');
+
+  click(env, 'prijmout', '2026-0001');
+  env.calls.slack.length = 0;
+  click(env, 'ozfp', '2026-0001');
+  assert.equal(r()[col(env, 'Stav')], 'Doklad přijat');
+  assert.equal(r()[col(env, 'OZ/FP založil')], 'Slack: hospodar (U1)');
+  const upd = env.calls.slack.find(c => c.method === 'chat.update');
+  assert.match(JSON.stringify(upd.body.blocks), /Stav: \*Doklad přijat\* · @hospodar, 11\. 12\. 2026 · 🧾 OZ\/FP založeno/);
+
+  // Ruční změna stavu později OZ/FP nesmaže a tlačítko se už neukáže.
+  env.calls.slack.length = 0;
+  env.sheet.getRange(row, col(env, 'Stav') + 1).setValue('Zaúčtováno');
+  env.ctx.onStatusChanged(env.ctx.getConfig(), env.sheet, row, 'Zaúčtováno', 'hospodar@example.invalid');
+  const zauct = env.calls.slack.find(c => c.method === 'chat.update');
+  assert.equal(zauct.body.blocks.find(b => b.type === 'actions'), undefined);
+  assert.match(JSON.stringify(zauct.body.blocks), /OZ\/FP založeno/);
 });
 
 test('varování ve vlákně: špatný účet, nesedící součet, chybí příloha', () => {
@@ -400,7 +453,8 @@ test('platba kartou: bez VS a QR, tlačítko Doklad v pořádku, Fio ji nepáruj
   assert.equal(env.calls.files.length, 0, 'u platby kartou se košilka nevystavuje');
   assert.equal(env.calls.mail.length, maily, 'po přijetí dokladu se žadateli nepíše');
   const update = env.calls.slack.find(c => c.method === 'chat.update');
-  assert.equal(update.body.blocks.find(b => b.type === 'actions'), undefined);
+  assert.deepEqual(update.body.blocks.find(b => b.type === 'actions').elements.map(e => e.action_id),
+    ['proplaceni_ozfp']);
   assert.ok(env.calls.slack.some(c => /👌 \*Doklad přijat\*/.test(c.body.text || '')));
 
   // Ani ručně nastavené Schváleno se u karty nepáruje s Fio.

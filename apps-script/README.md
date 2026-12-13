@@ -1,6 +1,8 @@
 # Apps Script – proplácení dokladů
 
-Skript je vázaný na tabulku „Proplacení dokladů (Odpovědi)“. Dělá tohle:
+Skript je vázaný na tabulku „Proplacení dokladů (Odpovědi)“ a od 13. 12. 2026 běží
+v ostrém provozu (přechod a migrace dat: `docs/proplaceni-dokladu-navrh.md`, část 5a).
+Dělá tohle:
 
 - **Po odeslání formuláře:**
   - přidělí žádosti ID `RRRR-NNNN` a variabilní symbol, nastaví stav *Podáno*,
@@ -13,6 +15,9 @@ Skript je vázaný na tabulku „Proplacení dokladů (Odpovědi)“. Dělá toh
   - napíše do Slack vlákna a pošle žadateli e-mail,
   - po schválení nahraje do vlákna **QR platbu** (vypnout: `SLACK_POST_QR=false`).
   - po schválení proplacení vystaví **účetní košilku** (PDF na Disk, do vlákna, volitelně e-mailem).
+- **Tlačítko *OZ/FP založeno*** (proplacení i karta, od schválení / přijetí dokladu): kdo
+  zpracovává doklad, jím potvrdí, že v ESO ručně založil ostatní závazek (OZ) nebo fakturu
+  přijatou (FP). Zapíše se do sloupců `OZ/FP založil` a `OZ/FP založeno dne`, stav se nemění.
 - **Doklady placené střediskovou kartou** (odpověď „…kartou…“ na otázku *Způsob úhrady*):
   bez VS, QR a párování s Fio. Ve Slacku mají tlačítko **Doklad v pořádku**. Formulář se
   na konkrétní kartu neptá; list **Karty** (sloupce `Poslední 4 číslice`, `Označení`) je
@@ -22,6 +27,13 @@ Skript je vázaný na tabulku „Proplacení dokladů (Odpovědi)“. Dělá toh
   v mobilním bankovnictví. Dialog smí otevřít jen `APPROVERS`.
 - **Jednou za hodinu (když je nastavený `FIO_TOKEN`):** spáruje odchozí platby z Fio
   se schválenými žádostmi podle VS nebo ID ve zprávě a částky a nastaví stav *Proplaceno*.
+  Když párování selže (např. neplatný token), přijde upozornění na `ADMIN_EMAIL`, nejvýš
+  jednou za 6 hodin. Ručně: *Proplácení → Spárovat platby z Fio* (ukáže, kolik spárovalo).
+- **V pondělí mezi 8 a 9 h:** týdenní souhrn do Slacku (`SLACK_CHANNEL_ID`, případně
+  `SOUHRN_CHANNEL_ID`). Obsahuje neproplacené žádosti (*Schváleno* = čeká na platbu, *Podáno*,
+  *Vráceno k doplnění*) s částkami a stářím a doklady bez založeného OZ/FP (*Schváleno*,
+  *Proplaceno*, *Doklad přijat*). Zaúčtované doklady v souhrnu nejsou. Vypíná se `SOUHRN=false`,
+  ručně se pošle přes *Proplácení → Poslat týdenní souhrn do Slacku*.
 
 ## Struktura
 
@@ -34,6 +46,7 @@ Skript je vázaný na tabulku „Proplacení dokladů (Odpovědi)“. Dělá toh
 | `src/Slack.js` | `chat.postMessage`, `chat.update`, odpovědi na kliknutí. |
 | `src/WebApp.js` | `doPost` – zpracování Slack tlačítek. |
 | `src/Fio.js` | Stažení pohybů z Fio API a párování. |
+| `src/Souhrn.js` | Týdenní souhrn do Slacku (neproplacené žádosti, chybějící OZ/FP). |
 | `src/Qr.js` | Dialog s QR platbami pro hospodáře. |
 | `src/Kosilka.js` | Účetní košilka (PDF): vytvoření, uložení na Disk, Slack, e-mail. Šablona je `buildCoverSheetHtml` v `Lib.js`. |
 | `src/Logo.js` | Logo střediska (malé PNG v base64) pro hlavičku košilky. |
@@ -43,6 +56,9 @@ Skript je vázaný na tabulku „Proplacení dokladů (Odpovědi)“. Dělá toh
 
 > Postup předpokládá, že skript nejdřív vyzkoušíte na **kopii** formuláře a tabulky
 > a s testovacím Slack kanálem.
+>
+> Po změně `SLACK_CHANNEL_ID` pozvěte bota do nového kanálu (`/invite @<aplikace>`),
+> jinak Slack vrátí `not_in_channel` a žádost zůstane bez zprávy.
 
 1. **Vyměnit Slack token.** Starý token je v kódu původního skriptu, proto ho zneplatněte:
    v [api.slack.com/apps](https://api.slack.com/apps) zvolte aplikaci, otevřete *OAuth & Permissions*,
@@ -90,6 +106,10 @@ Zvolte účet, ze kterého se proplácí, a oprávnění **pouze sledovat účet
 čtení nejde zneužít k odeslání platby. Fio povoluje jeden dotaz na token za 30 s,
 skript se ptá jednou za hodinu.
 
+Token patří do vlastnosti `FIO_TOKEN` (přesně tento název). Hodinový trigger vznikne jen tehdy,
+když je token nastavený **při** spuštění *Proplácení → Instalovat triggery*. Po přidání nebo
+změně tokenu proto triggery nainstalujte znovu. Funkčnost ověříte ručním *Spárovat platby z Fio*.
+
 ### Slack aplikace a tlačítka
 
 Tlačítka nahrazují dosavadní Slack workflow. Každá žádost má ve Slacku jednu zprávu bota.
@@ -101,13 +121,19 @@ Tlačítka v ní odpovídají aktuálnímu stavu:
 | Podáno – platba kartou | **Doklad v pořádku** · Vrátit k doplnění |
 | Vráceno k doplnění – platba kartou | **Doklad v pořádku** |
 | Vráceno k doplnění | **Schválit** · Zamítnout |
-| Schváleno | Označit jako proplacené (pokud se platba nespáruje z Fio sama) |
-| Proplaceno, Zamítnuto, Zaúčtováno, Doklad přijat | žádná |
+| Schváleno | Označit jako proplacené (pokud se platba nespáruje z Fio sama) · OZ/FP založeno |
+| Proplaceno, Zaúčtováno, Doklad přijat | OZ/FP založeno (dokud není zapsané) |
+| Zamítnuto | žádná |
 
 Kliknutí:
 - zapíše stav do tabulky, u schválení i kdo a kdy,
 - překreslí zprávu a napíše změnu do vlákna,
 - pošle žadateli e-mail.
+
+*OZ/FP založeno* je výjimka: stav nemění a e-mail neposílá. Zapíše kdo a kdy do sloupců
+`OZ/FP založil` a `OZ/FP založeno dne`, tlačítko ze zprávy zmizí a do vlákna přibude
+„🧾 OZ/FP založeno v ESO“. Druhé kliknutí (ze staré zprávy) zápis nepřepíše. Po nasazení
+spusťte *Proplácení → Nastavit tabulku*, aby se ochrana rozšířila i na nové sloupce.
 
 Kliknout smí jen Slack účty v `SLACK_APPROVER_IDS`, ostatní dostanou hlášku viditelnou jen
 pro ně. Změna stavu přímo v tabulce funguje dál a zprávu ve Slacku také překreslí.

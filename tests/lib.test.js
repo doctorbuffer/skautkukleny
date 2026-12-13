@@ -123,8 +123,24 @@ test('parseFioTransactions + matchPayments', () => {
 test('tlačítka podle stavu', () => {
   assert.deepEqual(L.actionsForState('Podáno'), ['schvalit', 'vratit', 'zamitnout']);
   assert.deepEqual(L.actionsForState('Vráceno k doplnění'), ['schvalit', 'zamitnout']);
-  assert.deepEqual(L.actionsForState('Schváleno'), ['proplaceno']);
-  assert.deepEqual(L.actionsForState('Proplaceno'), []);
+  assert.deepEqual(L.actionsForState('Schváleno'), ['proplaceno', 'ozfp']);
+  assert.deepEqual(L.actionsForState('Proplaceno'), ['ozfp']);
+  assert.deepEqual(L.actionsForState('Zaúčtováno'), ['ozfp']);
+  assert.deepEqual(L.actionsForState('Zamítnuto'), []);
+  // Když už je OZ/FP založené, tlačítko zmizí.
+  assert.deepEqual(L.actionsForState('Schváleno', undefined, { ozfpZalozil: 'Slack: x (U1)' }), ['proplaceno']);
+  assert.deepEqual(L.actionsForState('Proplaceno', undefined, { ozfpDne: '2026-12-11' }), []);
+});
+
+test('displayWho, whoAndWhen a stateInfoFromRequest', () => {
+  assert.equal(L.displayWho('Slack: hospodar (U1)'), '@hospodar');
+  assert.equal(L.displayWho('vedouci@example.invalid'), 'vedouci@example.invalid');
+  assert.equal(L.whoAndWhen('Slack: hospodar (U1)', '2026-12-11'), '@hospodar, 11. 12. 2026');
+  assert.equal(L.whoAndWhen('', ''), '');
+  assert.equal(L.stateInfoFromRequest({ stav: 'Schváleno', schvalil: 'Slack: hospodar (U1)',
+    schvalenoDne: new Date(2026, 11, 11) }), '@hospodar, 11. 12. 2026');
+  assert.equal(L.stateInfoFromRequest({ stav: 'Proplaceno', proplacenoDne: '2026-12-12' }), '12. 12. 2026');
+  assert.equal(L.stateInfoFromRequest({ stav: 'Zaúčtováno' }), '');
 });
 
 test('buildRequestBlocks', () => {
@@ -137,9 +153,14 @@ test('buildRequestBlocks', () => {
   assert.ok(actions.elements.every(e => e.value === '2026-0001'));
   assert.ok(actions.elements.find(e => e.action_id === 'proplaceni_zamitnout').confirm);
   assert.ok(!JSON.stringify(podano).includes('2000145399'));
-  const hotovo = L.buildRequestBlocks(req, 'Proplaceno', '@hospodar, 1. 12. 2026');
+  const proplaceno = L.buildRequestBlocks(req, 'Proplaceno', '@hospodar, 1. 12. 2026');
+  assert.deepEqual(proplaceno.blocks.find(b => b.type === 'actions').elements.map(e => e.action_id),
+    ['proplaceni_ozfp']);
+  const hotovo = L.buildRequestBlocks(Object.assign({}, req,
+    { ozfpZalozil: 'Slack: ucetni (U2)', ozfpDne: '2026-12-02' }), 'Proplaceno', '@hospodar, 1. 12. 2026');
   assert.equal(hotovo.blocks.find(b => b.type === 'actions'), undefined);
   assert.ok(JSON.stringify(hotovo.blocks).includes('@hospodar'));
+  assert.match(JSON.stringify(hotovo.blocks), /OZ\/FP založeno \(@ucetni, 2\. 12\. 2026\)/);
 });
 
 test('parseSlackInteraction ověřuje token, workspace, kanál a schvalovatele', () => {
@@ -206,9 +227,9 @@ test('tlačítka a varování podle typu žádosti', () => {
   const S = L.STAVY;
   assert.deepEqual(L.actionsForState(S.PODANO, L.TYPY.KARTA), ['prijmout', 'vratit']);
   assert.deepEqual(L.actionsForState(S.VRACENO, L.TYPY.KARTA), ['prijmout']);
-  assert.deepEqual(L.actionsForState(S.PRIJATO, L.TYPY.KARTA), []);
+  assert.deepEqual(L.actionsForState(S.PRIJATO, L.TYPY.KARTA), ['ozfp']);
   assert.deepEqual(L.actionsForState(S.PODANO), ['schvalit', 'vratit', 'zamitnout']);
-  assert.deepEqual(L.actionsForState(S.SCHVALENO, L.TYPY.KARTA), []);
+  assert.deepEqual(L.actionsForState(S.SCHVALENO, L.TYPY.KARTA), ['ozfp']);
   const w = L.computeWarnings({ typ: L.TYPY.KARTA, castka: 10, karta: '…1234', karty: [{ last4: '1234' }],
     pocetSkenu: 1, ucet: '' });
   assert.deepEqual(w, []);
