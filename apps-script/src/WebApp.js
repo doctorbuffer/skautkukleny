@@ -1,6 +1,7 @@
 /**
  * Webová aplikace pro Slack Interactivity: zpracuje kliknutí na tlačítka
- * Schválit / Vrátit k doplnění / Zamítnout / Označit jako proplacené.
+ * Schválit / Vrátit k doplnění / Zamítnout / Označit jako proplacené
+ * a OZ/FP založeno (to stav nemění, jen zapíše kdo a kdy).
  *
  * Nasazení: Nasadit → Nové nasazení → Webová aplikace, spouštět jako „Já“,
  * přístup „Kdokoli“. URL /exec patří do Slack app → Interactivity → Request URL.
@@ -60,24 +61,44 @@ function doPost(e) {
         return ok;
       }
       if (akce.from.indexOf(aktualni) === -1) {
-        slackEphemeral(act.responseUrl, 'Žádost ' + act.id + ' už je ve stavu „' + aktualni +
-          '“, akci „' + akce.label + '“ nelze provést.');
+        slackEphemeral(act.responseUrl, act.actionKey === 'ozfp'
+          ? 'Žádost ' + act.id + ' je ve stavu „' + aktualni + '“. OZ/FP jde označit až u schválené žádosti.'
+          : 'Žádost ' + act.id + ' už je ve stavu „' + aktualni +
+            '“, akci „' + akce.label + '“ nelze provést.');
         return ok;
       }
       var dnes = Utilities.formatDate(new Date(), 'Europe/Prague', 'yyyy-MM-dd');
-      sheet.getRange(row, cols['Stav']).setValue(akce.stav);
-      if (akce.stav === STAVY.SCHVALENO || akce.stav === STAVY.PRIJATO) {
-        sheet.getRange(row, cols['Schválil']).setValue('Slack: ' + act.userName + ' (' + act.userId + ')');
-        sheet.getRange(row, cols['Schváleno dne']).setValue(dnes);
+      var slackKdo = 'Slack: ' + act.userName + ' (' + act.userId + ')';
+      if (act.actionKey === 'ozfp') {
+        var zalozil = sheet.getRange(row, cols['OZ/FP založil']).getValue();
+        var zalozenoDne = sheet.getRange(row, cols['OZ/FP založeno dne']).getValue();
+        if (zalozil || zalozenoDne) {
+          slackEphemeral(act.responseUrl, 'OZ/FP k žádosti ' + act.id + ' už je založené (' +
+            whoAndWhen(zalozil, zalozenoDne) + ').');
+          return ok;
+        }
+        sheet.getRange(row, cols['OZ/FP založil']).setValue(slackKdo);
+        sheet.getRange(row, cols['OZ/FP založeno dne']).setValue(dnes);
+        SpreadsheetApp.flush();
+      } else {
+        sheet.getRange(row, cols['Stav']).setValue(akce.stav);
+        if (akce.stav === STAVY.SCHVALENO || akce.stav === STAVY.PRIJATO) {
+          sheet.getRange(row, cols['Schválil']).setValue(slackKdo);
+          sheet.getRange(row, cols['Schváleno dne']).setValue(dnes);
+        }
+        if (akce.stav === STAVY.PROPLACENO && !sheet.getRange(row, cols['Proplaceno dne']).getValue()) {
+          sheet.getRange(row, cols['Proplaceno dne']).setValue(dnes);
+        }
+        SpreadsheetApp.flush();
       }
-      if (akce.stav === STAVY.PROPLACENO && !sheet.getRange(row, cols['Proplaceno dne']).getValue()) {
-        sheet.getRange(row, cols['Proplaceno dne']).setValue(dnes);
-      }
-      SpreadsheetApp.flush();
     } finally {
       lock.releaseLock();
     }
 
+    if (act.actionKey === 'ozfp') {
+      onOzfpCreated(cfg, sheet, row, kdo);
+      return ok;
+    }
     onStatusChanged(cfg, sheet, row, akce.stav, kdo);
 
     if (akce.stav === STAVY.VRACENO || akce.stav === STAVY.ZAMITNUTO) {

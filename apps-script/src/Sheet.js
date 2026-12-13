@@ -146,6 +146,8 @@ function readRequest(sheet, row) {
     schvalenoDne: admin('Schváleno dne'),
     proplacenoDne: admin('Proplaceno dne'),
     kosilka: String(admin('Košilka') || ''),
+    ozfpZalozil: String(admin('OZ/FP založil') || ''),
+    ozfpDne: admin('OZ/FP založeno dne'),
     podano: tsIdx === -1 ? '' : v[tsIdx],
     popis: get(OTAZKY.popis),
     jmeno: get(OTAZKY.jmeno),

@@ -17,17 +17,39 @@ function fetchFioTransactions(cfg, from, to) {
   return parseFioTransactions(JSON.parse(res.getContentText()));
 }
 
-/** Menu / časový trigger → Spárovat platby z Fio. */
-function syncFioPayments() {
+/**
+ * Menu / časový trigger (jednou za hodinu, viz installTriggers) → Spárovat platby z Fio.
+ * Z menu ukáže výsledek v tabulce. Z triggeru chybu pošle na ADMIN_EMAIL (nejvýš jednou
+ * za 6 h, ať hodinový běh nezahltí schránku) a vyhodí ji dál, aby byl běh v přehledu
+ * spuštění vidět jako neúspěšný.
+ */
+function syncFioPayments(e) {
+  var fromTrigger = !!(e && e.triggerUid);
   var cfg = getConfig();
-  if (!cfg.fioToken) return;
+  if (!cfg.fioToken) {
+    if (!fromTrigger) fioToast_('Chybí FIO_TOKEN ve Vlastnostech skriptu.');
+    return;
+  }
+  try {
+    var n = matchFioPayments_(cfg);
+    if (!fromTrigger) {
+      fioToast_(n === null ? 'Žádná schválená žádost nečeká na platbu.' : 'Spárováno plateb: ' + n);
+    }
+  } catch (err) {
+    if (fromTrigger) notifyFioError_(cfg, err);
+    throw err;
+  }
+}
+
+/** Stáhne pohyby a spáruje je. Vrací počet spárovaných, null když nebylo co párovat. */
+function matchFioPayments_(cfg) {
   var sheet = getResponsesSheet(cfg);
   var cols = ensureAdminColumns(sheet);
   var headers = getHeaders(sheet);
   var castkaCol = findColumn(headers, OTAZKY.castka);
   var zpusobCol = findColumn(headers, OTAZKY.zpusobUhrady);
   var last = sheet.getLastRow();
-  if (last < 2) return;
+  if (last < 2) return null;
 
   var data = sheet.getRange(2, 1, last - 1, sheet.getLastColumn()).getValues();
   var open = [];
@@ -43,17 +65,57 @@ function syncFioPayments() {
       slackTs: String(r[cols['Slack ts'] - 1] || '')
     });
   });
-  if (!open.length) return;
+  if (!open.length) return null;
 
   var to = new Date();
   var from = new Date(to.getTime() - cfg.fioLookbackDays * 24 * 3600 * 1000);
   var matches = matchPayments(open, fetchFioTransactions(cfg, from, to));
 
+  var count = 0;
   matches.forEach(function (m) {
-    sheet.getRange(m.row, cols['Stav']).setValue(STAVY.PROPLACENO);
-    sheet.getRange(m.row, cols['Proplaceno dne']).setValue(m.date);
-    sheet.getRange(m.row, cols['Fio ID pohybu']).setValue(m.txId);
-    onStatusChanged(cfg, sheet, m.row, STAVY.PROPLACENO, 'platba nalezena ve Fio');
+    // Zápis pod stejným zámkem jako tlačítka ve Slacku: mezitím mohl někdo žádost
+    // označit jako proplacenou ručně, pak ji podruhé nepřepisujeme (ani neposíláme e-mail).
+    var lock = LockService.getScriptLock();
+    lock.waitLock(30000);
+    try {
+      if (String(sheet.getRange(m.row, cols['ID']).getValue()) !== m.id ||
+          sheet.getRange(m.row, cols['Stav']).getValue() !== STAVY.SCHVALENO) {
+        return;
+      }
+      sheet.getRange(m.row, cols['Stav']).setValue(STAVY.PROPLACENO);
+      sheet.getRange(m.row, cols['Proplaceno dne']).setValue(m.date);
+      sheet.getRange(m.row, cols['Fio ID pohybu']).setValue(m.txId);
+      SpreadsheetApp.flush();
+    } finally {
+      lock.releaseLock();
+    }
+    count++;
     Logger.log('Spárováno ' + m.id + ' s pohybem ' + m.txId);
+    try {
+      onStatusChanged(cfg, sheet, m.row, STAVY.PROPLACENO, 'platba nalezena ve Fio');
+    } catch (err) {
+      // Stav je zapsaný; nepovedla se jen Slack zpráva nebo e-mail. Další žádosti zpracujeme.
+      notifyAdmin(cfg, 'Chyba po spárování platby ' + m.id, err);
+    }
   });
+  return count;
+}
+
+/** Upozorní správce na chybu Fio párování, nejvýš jednou za 6 hodin. */
+function notifyFioError_(cfg, err) {
+  var cache = CacheService.getScriptCache();
+  if (cache.get('fio-chyba-oznamena')) {
+    Logger.log('Fio párování selhalo (upozornění už odešlo): ' + err);
+    return;
+  }
+  notifyAdmin(cfg, 'Párování plateb z Fio selhalo (další upozornění nejdřív za 6 h)', err);
+  cache.put('fio-chyba-oznamena', '1', 6 * 3600);
+}
+
+function fioToast_(msg) {
+  try {
+    SpreadsheetApp.getActive().toast(msg, 'Fio');
+  } catch (err) {
+    Logger.log(msg);
+  }
 }

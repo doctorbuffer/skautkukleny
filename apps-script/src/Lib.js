@@ -36,7 +36,9 @@ var SPRAVNI_SLOUPCE = [
   'Fio ID pohybu',
   'Slack ts',
   'Poznámka hospodáře',
-  'Košilka'
+  'Košilka',
+  'OZ/FP založil',
+  'OZ/FP založeno dne'
 ];
 
 /**
@@ -373,6 +375,8 @@ function buildSlackMessages(req) {
  * Tlačítka ve Slack zprávě. `from` = ve kterých stavech se tlačítko ukazuje
  * (a ve kterých je akce povolená – kontroluje se i při kliknutí).
  * `typ` = jen pro daný typ žádosti; bez `typ` pro oba.
+ * Akce bez `stav` stav nemění: jen zapíše, kdo a kdy úkon udělal (`hotovo`
+ * = podle čeho se pozná, že už je udělaný; pak se tlačítko neukazuje).
  */
 var SLACK_AKCE = {
   schvalit: {
@@ -392,6 +396,12 @@ var SLACK_AKCE = {
     label: 'Označit jako proplacené', stav: STAVY.PROPLACENO, from: [STAVY.SCHVALENO],
     confirm: 'Platba byla odeslána? Pokud jsi platil(a) s VS žádosti, označí se to samo po spárování s Fio.',
     typ: TYPY.PROPLACENI
+  },
+  /** Ruční úkon v ESO: založit ostatní závazek (OZ) nebo fakturu přijatou (FP). */
+  ozfp: {
+    label: 'OZ/FP založeno',
+    from: [STAVY.SCHVALENO, STAVY.PROPLACENO, STAVY.ZAUCTOVANO, STAVY.PRIJATO],
+    hotovo: function (req) { return !!(req && (req.ozfpZalozil || req.ozfpDne)); }
   }
 };
 var SLACK_ACTION_PREFIX = 'proplaceni_';
@@ -402,10 +412,36 @@ function actionAllowedForType(key, typ) {
   return !!a && (!a.typ || a.typ === (typ || TYPY.PROPLACENI));
 }
 
-function actionsForState(stav, typ) {
+/** Tlačítka pro daný stav a typ; req (volitelně) skryje už udělané úkony. */
+function actionsForState(stav, typ, req) {
   return Object.keys(SLACK_AKCE).filter(function (k) {
-    return SLACK_AKCE[k].from.indexOf(stav) !== -1 && actionAllowedForType(k, typ);
+    var a = SLACK_AKCE[k];
+    return a.from.indexOf(stav) !== -1 && actionAllowedForType(k, typ) && !(a.hotovo && a.hotovo(req));
   });
+}
+
+/** Kdo klikl, pro zobrazení: "Slack: jana (U1)" -> "@jana", e-mail beze změny. */
+function displayWho(value) {
+  var s = String(value == null ? '' : value).trim();
+  var m = /^Slack:\s*([^\s(]+)/.exec(s);
+  return m ? '@' + m[1] : s;
+}
+
+/** "kdo, datum" do Slack zprávy. Prázdné části vynechá. */
+function whoAndWhen(kdo, datum) {
+  return [displayWho(kdo), formatCzDate(datum)].filter(function (x) { return x; }).join(', ');
+}
+
+/**
+ * Text „kdo, kdy“ k aktuálnímu stavu podle tabulky – pro překreslení zprávy,
+ * když se stav nemění (např. po založení OZ/FP).
+ */
+function stateInfoFromRequest(req) {
+  if (req.stav === STAVY.SCHVALENO || req.stav === STAVY.PRIJATO) {
+    return whoAndWhen(req.schvalil, req.schvalenoDne);
+  }
+  if (req.stav === STAVY.PROPLACENO) return whoAndWhen('', req.proplacenoDne);
+  return '';
 }
 
 /**
@@ -425,11 +461,15 @@ function buildRequestBlocks(req, stav, stavInfo) {
         type: 'mrkdwn',
         text: 'Stav: *' + slackEscape(stav || STAVY.PODANO) + '*' +
           (stavInfo ? ' · ' + slackEscape(stavInfo) : '') +
-          (req.vs ? ' · VS ' + slackEscape(req.vs) : '')
+          (req.vs ? ' · VS ' + slackEscape(req.vs) : '') +
+          (SLACK_AKCE.ozfp.hotovo(req)
+            ? ' · 🧾 OZ/FP založeno' + (whoAndWhen(req.ozfpZalozil, req.ozfpDne)
+              ? ' (' + slackEscape(whoAndWhen(req.ozfpZalozil, req.ozfpDne)) + ')' : '')
+            : '')
       }]
     }
   ];
-  var akce = actionsForState(stav || STAVY.PODANO, req.typ);
+  var akce = actionsForState(stav || STAVY.PODANO, req.typ, req);
   if (akce.length) {
     blocks.push({
       type: 'actions',
@@ -734,6 +774,7 @@ if (typeof module !== 'undefined') {
     buildSlackMessages: buildSlackMessages, sumAmountsInText: sumAmountsInText,
     computeWarnings: computeWarnings,
     SLACK_AKCE: SLACK_AKCE, actionsForState: actionsForState,
+    displayWho: displayWho, whoAndWhen: whoAndWhen, stateInfoFromRequest: stateInfoFromRequest,
     buildRequestBlocks: buildRequestBlocks, parseSlackInteraction: parseSlackInteraction,
     normalizeSlackIds: normalizeSlackIds,
     parseFioTransactions: parseFioTransactions, matchPayments: matchPayments

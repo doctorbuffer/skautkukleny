@@ -27,6 +27,9 @@
  *   KOSILKA_EMAIL          e-maily oddělené čárkou, kam košilku poslat jako přílohu
  *                          (např. účetní); prázdné = jen Disk a Slack
  *   ORGANIZACE             název účetní jednotky v hlavičce košilky
+ *   SOUHRN                 "false" vypne týdenní souhrn do Slacku (pondělí 8–9 h:
+ *                          neproplacené žádosti a doklady bez OZ/FP)
+ *   SOUHRN_CHANNEL_ID      kanál pro týdenní souhrn (C…); prázdné = SLACK_CHANNEL_ID
  */
 function getConfig() {
   var p = PropertiesService.getScriptProperties().getProperties();
@@ -55,7 +58,9 @@ function getConfig() {
     kosilka: flag('KOSILKA', true),
     kosilkaFolderId: p.KOSILKA_FOLDER_ID || '',
     kosilkaEmails: list(p.KOSILKA_EMAIL),
-    organizace: p.ORGANIZACE || 'Junák – český skaut, středisko Kukleny Hradec Králové, z. s.'
+    organizace: p.ORGANIZACE || 'Junák – český skaut, středisko Kukleny Hradec Králové, z. s.',
+    weeklySummary: flag('SOUHRN', true),
+    summaryChannelId: p.SOUHRN_CHANNEL_ID || ''
   };
 }
 
