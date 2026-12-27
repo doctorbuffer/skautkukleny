@@ -16,6 +16,7 @@ Stav k 13. 12. 2026. Podrobné zdůvodnění, nálezy a varianty jsou v
 | Pravidla | 1 pronájem = 1 rezervace = 1 faktura. V klubovně je vždy jen jeden pronájem, elektřinu hradí celou nájemce. Ceník je stejný pro členy i nečleny |
 | Schválená rezervace | Stav *Complete* nebo *Complete_* |
 | Faktura | Vystavuje se ručně v ESO (hospodář nebo pověřená osoba). Platby páruje ESO, Fio se nepoužívá |
+| Městský poplatek | Skript ho nepočítá, částka ve Slacku je bez něj. Hospodář ho k faktuře přidá ručně (rozhodnuto 27. 12. 2026) |
 | Současný skript | Neopravuje se, po spuštění nového řešení se vypne |
 
 ## Výsledné flow
