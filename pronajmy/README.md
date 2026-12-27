@@ -1,9 +1,9 @@
-# Apps Script – pronájmy klubovny
+# Pronájmy klubovny
 
 Samostatný projekt vázaný na novou tabulku „Pronájmy klubovny“. Nahrazuje starý
 skript „Nový pronájem“ s webhookem v UctoBotu. Proč a jak je popsané v
-[`docs/pronajmy-klubovny-plan.md`](../../docs/pronajmy-klubovny-plan.md) a
-[`docs/pronajmy-klubovny-navrh.md`](../../docs/pronajmy-klubovny-navrh.md).
+[`docs/plan.md`](docs/plan.md) a
+[`docs/navrh.md`](docs/navrh.md).
 
 ## Co dělá
 
@@ -24,9 +24,11 @@ Do Slacku nejde fakturační adresa, IČO, jméno ani e-mail nájemce. Ty jsou j
 
 ## Soubory
 
+Cesty jsou uvnitř složky `apps-script/`.
+
 | Soubor | Obsah |
 |---|---|
-| `src/Lib.js` | Čistá logika: rezervace, výběr do formuláře, ceník, výpočet, upozornění, Slack zpráva, ověření kliknutí. Testy: `tests/pronajmy-lib.test.js` |
+| `src/Lib.js` | Čistá logika: rezervace, výběr do formuláře, ceník, výpočet, upozornění, Slack zpráva, ověření kliknutí. Testy: `pronajmy/tests/lib.test.js` |
 | `src/Main.js` | `setup()`, menu, triggery, zpracování odpovědi, doposlání, obnova výběru, připomínka |
 | `src/Sheet.js` | Sloupce listu *Pronájmy*, čtení rezervací a ceníku |
 | `src/Slack.js` | `chat.postMessage`, `chat.update`, ephemeral odpověď |
@@ -34,7 +36,7 @@ Do Slacku nejde fakturační adresa, IČO, jméno ani e-mail nájemce. Ty jsou j
 | `src/Config.js` | Vlastnosti skriptu |
 | `legacy/Kod.gs` | Opravená verze starého skriptu, jen pro případ, že by stará tabulka zůstala. Nenahrává se. |
 
-Celý tok simuluje `tests/pronajmy-sim.test.js` (`npm test` v kořeni repozitáře).
+Celý tok simuluje `pronajmy/tests/sim.test.js` (`npm test` v kořeni repozitáře).
 
 ## Nasazení
 
@@ -49,7 +51,7 @@ tabulky *Rezervace (odpovědi)*. Triggery běží pod vlastníkem; když účet 
 3. **Nahrát kód** přes [clasp](https://github.com/google/clasp):
 
    ```bash
-   cd apps-script/pronajmy-klubovny && cp .clasp.json.example .clasp.json
+   cd pronajmy/apps-script && cp .clasp.json.example .clasp.json
    ```
 
    Do `.clasp.json` doplň `scriptId` (soubor je v `.gitignore`), pak:

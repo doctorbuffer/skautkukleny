@@ -10,7 +10,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const DIR = path.join(__dirname, '..', 'apps-script', 'pronajmy-klubovny', 'src');
+const DIR = path.join(__dirname, '..', 'apps-script', 'src');
 const FILES = ['Lib.js', 'Config.js', 'Slack.js', 'Sheet.js', 'Main.js', 'WebApp.js'];
 
 const REZ_HEADERS = ['Timestamp', 'Email Address', 'Jméno', 'Jméno / Přezdívka', 'Příjezd', 'Odjezd',

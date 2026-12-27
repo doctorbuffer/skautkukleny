@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const L = require('../apps-script/pronajmy-klubovny/src/Lib.js');
+const L = require('../apps-script/src/Lib.js');
 
 const d = (y, m, day) => new Date(y, m - 1, day);
 

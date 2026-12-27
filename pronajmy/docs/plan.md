@@ -1,7 +1,7 @@
 # Pronájmy klubovny: plán nového řešení
 
 Stav k 13. 12. 2026. Podrobné zdůvodnění, nálezy a varianty jsou v
-[`pronajmy-klubovny-navrh.md`](pronajmy-klubovny-navrh.md).
+[`navrh.md`](navrh.md).
 
 ## Rozhodnutí
 
@@ -85,7 +85,7 @@ automatický.
 | # | Krok | Kdo |
 |---|---|---|
 | 1 | Založit Slack aplikaci z manifestu (návrh, část 7) a nainstalovat do workspace | ty |
-| 2 | Napsat skript a testy v repozitáři; `setup()` založí formulář, tabulku, ceník a triggery. **Hotovo:** [`apps-script/pronajmy-klubovny`](../apps-script/pronajmy-klubovny/README.md) | Claude |
+| 2 | Napsat skript a testy v repozitáři; `setup()` založí formulář, tabulku, ceník a triggery. **Hotovo:** [návod](../README.md) | Claude |
 | 3 | Nahrát skript (clasp), vyplnit Vlastnosti skriptu, spustit `setup()`, nasadit webovou aplikaci, URL dát do Slack aplikace | ty, s návodem |
 | 4 | Test: testovací rezervace → formulář správce → zpráva → tlačítko | ty a Claude |
 | 5 | Přechod: správci poslat nový formulář, starý formulář zavřít pro odpovědi, smazat triggery starého skriptu | ty |

@@ -1,6 +1,6 @@
 /**
  * Konfigurace z Vlastností skriptu (Nastavení projektu → Vlastnosti skriptu).
- * Žádné tajné hodnoty v kódu, návod je v README.md této složky.
+ * Žádné tajné hodnoty v kódu, návod je v pronajmy/README.md.
  *
  * Povinné:
  *   SLACK_BOT_TOKEN           xoxb-… token aplikace „Pronájmy klubovny“
