@@ -78,7 +78,8 @@ function makeEnv({ props = {}, reservations = [], slackFails = false } = {}) {
     getSheets: () => sheets.slice(),
     getSheetByName: n => sheets.find(s => s.getName() === n) || null,
     insertSheet: n => { const s = makeSheet(n, []); sheets.push(s); return s; },
-    toast: (m) => calls.toasts.push(m)
+    toast: (m) => calls.toasts.push(m),
+    setSpreadsheetTimeZone: (tz) => { calls.timeZone = tz; }
   };
   const allProps = { SLACK_BOT_TOKEN: 'xoxb-test', SLACK_CHANNEL_ID: 'C1', SLACK_VERIFICATION_TOKEN: 'vt',
     SLACK_TEAM_ID: 'T1', SLACK_INVOICER_IDS: 'U1', RESERVATIONS_SHEET_ID: 'REZ', ADMIN_EMAIL: 'admin@example.invalid',
@@ -153,6 +154,7 @@ function makeEnv({ props = {}, reservations = [], slackFails = false } = {}) {
     },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     Logger: { log() {} },
+    Session: { getScriptTimeZone: () => 'Europe/Prague' },
     MailApp: { sendEmail: (to, subject, body) => calls.mail.push({ to, subject, body }) },
     ContentService: { createTextOutput: t => ({ text: t }) },
     UrlFetchApp: {
@@ -236,6 +238,7 @@ const ANSWERS = {
 test('setup založí ceník, formulář, list Pronájmy, nabídku rezervací a triggery', () => {
   const env = setupEnv();
   assert.equal(env.props.FORM_ID, 'FORM1');
+  assert.equal(env.calls.timeZone, 'Europe/Prague');
   assert.ok(pronajmy(env), 'list s odpověďmi je přejmenovaný na Pronájmy');
   assert.deepEqual(env.ss.getSheetByName('Ceník').data[1].slice(1), [8, 6, 65]);
   const headers = pronajmy(env).data[0];
