@@ -1,6 +1,6 @@
 /**
  * Konfigurace z Script Properties (Nastavení projektu → Vlastnosti skriptu).
- * Žádné tajné hodnoty v kódu – viz apps-script/README.md.
+ * Žádné tajné hodnoty v kódu – viz proplaceni/README.md.
  *
  * Povinné:
  *   SLACK_BOT_TOKEN        xoxb-… token Slack aplikace

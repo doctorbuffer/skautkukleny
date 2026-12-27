@@ -1,7 +1,7 @@
 {
   "name": "skautkukleny",
   "private": true,
-  "description": "Skripty střediska Kukleny – proplácení dokladů (Google Apps Script)",
+  "description": "Skripty střediska Kukleny – proplácení dokladů a pronájmy klubovny (Google Apps Script)",
   "scripts": {
     "test": "node --test"
   }

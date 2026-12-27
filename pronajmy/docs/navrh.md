@@ -47,7 +47,7 @@ calc podle jména (`getSheetByName("calc")`).
 
 > 13. 12. 2026: oprava zatím odložena, zvažuje se nová tabulka a nový skript (části 5 a 6).
 
-[`apps-script/pronajmy-klubovny/legacy/Kod.gs`](../apps-script/pronajmy-klubovny/legacy/Kod.gs) vychází
+[`apps-script/legacy/Kod.gs`](../apps-script/legacy/Kod.gs) vychází
 z dnešního kódu, zpráva ve Slacku vypadá stejně. Změny:
 
 - **Bez podmínky na aktivní list.** To je oprava chyby z části 1.
@@ -90,7 +90,7 @@ Proti skutečné tabulce a Slacku to ověřené není.
 zprávy (včetně `@channel`). Kód skriptu vázaného na tabulku vidí každý, kdo má
 k tabulce přístup pro úpravy, a webhook zůstává v historii verzí projektu.
 Doporučení: **webhook zrotovat** (krok 1 výše) a číst ho jen z Vlastností skriptu.
-Totéž platí pro bot token v projektu „Slack notifikace“ (viz `docs/proplaceni-dokladu-navrh.md`, nález K1).
+Totéž platí pro bot token v projektu „Slack notifikace“ (viz [`proplaceni/docs/navrh.md`](../../proplaceni/docs/navrh.md), nález K1).
 
 ## 4. Nálezy v tabulce
 
@@ -135,7 +135,7 @@ Výhody:
   nemůže rozbít proplácení a naopak.
 - Jednoduchý kód (pár set řádků), snadno ho převezme někdo jiný.
 - Vlastní oprávnění: k tabulce pronájmů nemusí mít přístup lidé z proplácení a naopak.
-- Může zůstat ve stejném repozitáři (`apps-script-pronajmy/` s vlastním `.clasp.json`),
+- Může zůstat ve stejném repozitáři (složka `pronajmy/` s vlastním `.clasp.json`),
   verzovaný a testovaný stejně.
 - Do Slacku může posílat **přes stejnou Slack aplikaci** (stejný bot token ve Vlastnostech
   skriptu). Webhook není potřeba.

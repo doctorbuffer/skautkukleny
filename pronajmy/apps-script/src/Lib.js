@@ -1,6 +1,6 @@
 /**
  * Čistá logika pronájmů klubovny bez Google služeb. Testuje se v Node.js
- * (tests/pronajmy-lib.test.js), v Apps Scriptu jsou funkce globální.
+ * (pronajmy/tests/lib.test.js), v Apps Scriptu jsou funkce globální.
  */
 
 var LIST_PRONAJMY = 'Pronájmy';

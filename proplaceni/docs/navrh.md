@@ -247,7 +247,7 @@ Doporučení:
 ## 5. Plán implementace
 
 ### Fáze 0 – bezpečnost (ihned, ~1 h, dělá Jakub)
-1. Zrušit starý Slack token a vydat nový (postup v `apps-script/README.md`).
+1. Zrušit starý Slack token a vydat nový (postup v [`README.md`](../README.md)).
 2. Ověřit sdílení tabulky a složky se skeny: žádné „kdokoli s odkazem“.
 3. Rozhodnout, zda smazat starší Slack vlákna s osobními údaji.
 
@@ -275,7 +275,7 @@ Doporučení:
 1. **Slack tlačítka *Schválit / Vrátit / Zamítnout / Označit jako proplacené*** – ✅ kód hotový.
    Nahrazují stávající workflow a stav zapisují rovnou do tabulky.
    - Technicky: Slack *Interactivity* → Apps Script Web App `doPost` (`apps-script/src/WebApp.js`).
-   - Postup nastavení a omezení (ověření požadavků, 3s limit odezvy) jsou v `apps-script/README.md`.
+   - Postup nastavení a omezení (ověření požadavků, 3s limit odezvy) jsou v [`README.md`](../README.md).
 2. **QR platby pro hospodáře** – ✅ kód hotový. QR kód (SPAYD: účet, částka, VS, zpráva) se po
    schválení nahraje do Slack vlákna žádosti. Najdete ho i v tabulce v menu *Proplácení → QR platby*.
    QR se generuje lokálně. Obsahuje číslo účtu, proto má být kanál soukromý
@@ -287,7 +287,7 @@ Doporučení:
    podpisy; hospodář ji jen podepíše. Bez předkontace (MD / D) – středisko vede jednoduché
    účetnictví. U platby kartou se nevystavuje.
    Uloží se na Disk vedle skenů, odkaz do sloupce `Košilka`, PDF do Slack vlákna, volitelně
-   e-mailem (`KOSILKA_EMAIL`). Podrobnosti v `apps-script/README.md`.
+   e-mailem (`KOSILKA_EMAIL`). Podrobnosti v [`README.md`](../README.md).
 4. **Tlačítko *OZ/FP založeno*** – ✅ kód hotový (12/2026). Potvrzení, že je v ESO ručně
    založený ostatní závazek nebo faktura přijatá. Zapíše kdo a kdy, stav nemění.
 5. Číselník akcí / dotací v listu *Číselníky* a jeho synchronizace do formuláře

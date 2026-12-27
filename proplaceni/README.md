@@ -1,7 +1,7 @@
-# Apps Script – proplácení dokladů
+# Proplácení dokladů
 
 Skript je vázaný na tabulku „Proplacení dokladů (Odpovědi)“ a od 13. 12. 2026 běží
-v ostrém provozu (přechod a migrace dat: `docs/proplaceni-dokladu-navrh.md`, část 5a).
+v ostrém provozu (přechod a migrace dat: [`docs/navrh.md`](docs/navrh.md), část 5a).
 Dělá tohle:
 
 - **Po odeslání formuláře:**
@@ -21,7 +21,7 @@ Dělá tohle:
 - **Doklady placené střediskovou kartou** (odpověď „…kartou…“ na otázku *Způsob úhrady*):
   bez VS, QR a párování s Fio. Ve Slacku mají tlačítko **Doklad v pořádku**. Formulář se
   na konkrétní kartu neptá; list **Karty** (sloupce `Poslední 4 číslice`, `Označení`) je
-  evidence karet. Podrobnosti jsou v `docs/proplaceni-dokladu-navrh.md`, část 4a.
+  evidence karet. Podrobnosti jsou v [`docs/navrh.md`](docs/navrh.md), část 4a.
 - **Menu *Proplácení → QR platby*:** dialog se všemi schválenými žádostmi. Každá má QR kód
   (formát QR Platba / SPAYD) s účtem, částkou, VS a zprávou. Hospodář ho naskenuje
   v mobilním bankovnictví. Dialog smí otevřít jen `APPROVERS`.
@@ -37,9 +37,11 @@ Dělá tohle:
 
 ## Struktura
 
+Cesty jsou uvnitř složky `apps-script/`, testy jsou v `proplaceni/tests/`.
+
 | Soubor | Obsah |
 |---|---|
-| `src/Lib.js` | Čisté funkce (parsování, validace, zprávy, párování). Testované v `tests/`. |
+| `src/Lib.js` | Čisté funkce (parsování, validace, zprávy, párování). Testované v `proplaceni/tests/`. |
 | `src/Config.js` | Načtení konfigurace ze Script Properties. |
 | `src/Main.js` | Menu, `onFormSubmit`, `onStatusEdit`, e-maily, triggery. |
 | `src/Sheet.js` | Správní sloupce, validace stavů, ochrana rozsahu, doplnění ID. |
@@ -72,7 +74,7 @@ Dělá tohle:
    clasp login
    ```
    ```bash
-   cd apps-script && cp .clasp.json.example .clasp.json
+   cd proplaceni/apps-script && cp .clasp.json.example .clasp.json
    ```
    Do `.clasp.json` doplňte `scriptId`, který najdete v editoru Apps Scriptu pod
    *Nastavení projektu* → *ID*. Pak kód nahrajte:
@@ -217,8 +219,8 @@ npm test
 ```
 
 - `tests/lib.test.js` testuje čisté funkce.
-- `tests/gas-sim.test.js` simuluje celý tok s napodobenými Google, Slack a Fio službami:
+- `tests/sim.test.js` simuluje celý tok s napodobenými Google, Slack a Fio službami:
   formulář → tlačítka → Fio.
 
 Chování skutečných služeb (oprávnění, odezva Slacku, formát odpovědi Fio) je potřeba ověřit
-na kopii tabulky (viz `docs/proplaceni-dokladu-navrh.md`, sekce Testování).
+na kopii tabulky (viz [`docs/navrh.md`](docs/navrh.md), sekce Testování).

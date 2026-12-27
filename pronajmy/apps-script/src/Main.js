@@ -1,7 +1,7 @@
 /**
  * Pronájmy klubovny: formulář správce → výpočet ceny → zpráva do Slacku
  * s tlačítky Faktura vystavena a Faktura odeslána. Skript je vázaný na tabulku „Pronájmy klubovny“.
- * Postup nasazení je v README.md této složky.
+ * Postup nasazení je v pronajmy/README.md.
  */
 
 var HANDLERY = ['onFormSubmit', 'catchUpRentals', 'refreshReservationChoices', 'weeklyReminder'];
