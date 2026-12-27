@@ -25,6 +25,8 @@ function setup() {
   var cfg = getConfig();
   requireConfig(cfg, ['reservationsSheetId']);
   var ss = SpreadsheetApp.getActive();
+  // Tabulka založená přes clasp má pásmo UTC a data by se zapisovala o den dřív.
+  ss.setSpreadsheetTimeZone(Session.getScriptTimeZone());
   loadReservations(cfg); // ověří přístup k rezervační tabulce a její sloupce
   ensureCenik_(ss);
   var form = cfg.formId ? FormApp.openById(cfg.formId) : createForm_(ss);
