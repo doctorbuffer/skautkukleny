@@ -91,8 +91,14 @@ tabulky *Rezervace (odpovědi)*. Triggery běží pod vlastníkem; když účet 
 
 ## Provoz
 
-- **Oprava záznamu:** uprav hodnoty přímo v řádku. Když se má zpráva poslat znovu,
-  vymaž *Slack ts* (a starou zprávu ve Slacku), do hodiny odejde nová.
+- **Oprava záznamu:** oprav odpovědi formuláře v levé části řádku, vymaž *Slack ts*
+  a starou zprávu ve Slacku. Pak zvol *Pronájmy → Doposlat chybějící zprávy do Slacku*,
+  jinak nová zpráva odejde do hodiny. Skript při tom řádek přepočítá z odpovědí,
+  rezervace a ceníku a **přepíše ruční úpravy** sloupců *Request #* až *Upozornění*,
+  tedy i ceny a fakturačních údajů. Samotná úprava odpovědí nic nepřepočítá.
+- **Chybějící fakturační údaje:** doplň je v rezervační tabulce a pošli zprávu znovu,
+  nebo je zapiš přímo do řádku. Ruční zápis udělej až po případné opravě záznamu,
+  jinak se přepíše.
 - **Záznam ke špatné rezervaci:** smaž řádek (nebo jeho *Request #*), rezervace se
   po *Pronájmy → Obnovit seznam rezervací* vrátí do výběru.
 - **Nové sazby:** přidej řádek do listu *Ceník* s datem *Platí od*. Starší záznamy se
