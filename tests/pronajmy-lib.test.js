@@ -181,9 +181,10 @@ test('buildSlackMessage nedává do Slacku adresu ani kontakty', () => {
 
 test('markInvoicedBlocks odebere tlačítko a přidá kdo a kdy', () => {
   const rec = L.buildRecord({ answers: ANSWERS, reservations: REZ, rates: RATES, otherRows: [] });
-  const blocks = L.markInvoicedBlocks(L.buildSlackMessage(rec, 'https://x.invalid').blocks, '@hospodar', '13. 12. 2026');
+  const blocks = L.markInvoicedBlocks(L.buildSlackMessage(rec, 'https://x.invalid').blocks, L.SLACK_AKCE_FAKTURA, '@hospodar', '13. 12. 2026');
   const actions = blocks.find(b => b.type === 'actions');
-  assert.equal(actions.elements.length, 1, 'zůstane jen odkaz');
+  assert.deepEqual(actions.elements.map(e => e.action_id), ['pronajmy_odkaz', L.SLACK_AKCE_ODESLANA],
+    'zmizí jen použité tlačítko');
   assert.match(blocks[blocks.length - 1].elements[0].text, /✅ Faktura vystavena: @hospodar, 13\. 12\. 2026/);
 });
 

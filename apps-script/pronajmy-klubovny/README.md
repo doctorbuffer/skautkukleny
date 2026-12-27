@@ -10,8 +10,9 @@ skript „Nový pronájem“ s webhookem v UctoBotu. Proč a jak je popsané v
 | Kdy | Co |
 |---|---|
 | Každou noc (2–3 h) a po každém odeslání | Do otázky *Rezervace* ve formuláři správce dá schválené rezervace (*Complete*, *Complete_*) s odjezdem za posledních 60 dní až příštích 7 dní, které ještě nemají záznam. Poslední volba je *Bez rezervace*. |
-| Po odeslání formuláře | Podle čísla rezervace dohledá akci, kontaktní osobu, e-mail a fakturační údaje. Spočítá spotřebu a cenu podle listu *Ceník* platného k datu příjezdu a zapíše všechno do řádku jako hodnoty. Pošle do Slacku zprávu s akcí, termínem, částkou, rozpisem, upozorněními, odkazem na řádek a tlačítkem *Faktura vystavena*. |
+| Po odeslání formuláře | Podle čísla rezervace dohledá akci, kontaktní osobu, e-mail a fakturační údaje. Spočítá spotřebu a cenu podle listu *Ceník* platného k datu příjezdu a zapíše všechno do řádku jako hodnoty. Pošle do Slacku zprávu s akcí, termínem, částkou, rozpisem, upozorněními, odkazem na řádek a tlačítky *Faktura vystavena* a *Faktura odeslána*. |
 | Tlačítko *Faktura vystavena* | Smí jen `SLACK_INVOICER_IDS`. Zapíše *Faktura vystavil* a *Faktura vystavena dne*, z tlačítka udělá „✅ Faktura vystavena: @jméno, datum“. |
+| Tlačítko *Faktura odeslána* | Smí jen `SLACK_INVOICER_IDS`. Zapíše datum do *Faktura odeslána dne*, z tlačítka udělá „✅ Faktura odeslána: @jméno, datum“. Na *Faktura vystavena* nezávisí a připomínku neovlivní. |
 | Každou hodinu | Doposlání zpráv, které po odeslání formuláře neodešly (chyba je ve sloupci *Chyba*, e-mail na `ADMIN_EMAIL` jen při nové chybě). |
 | Pondělí 8–9 h | Připomínka do Slacku: pronájmy bez vystavené faktury starší než 7 dní a záznamy bez odeslané zprávy. |
 
@@ -29,7 +30,7 @@ Do Slacku nejde fakturační adresa, IČO, jméno ani e-mail nájemce. Ty jsou j
 | `src/Main.js` | `setup()`, menu, triggery, zpracování odpovědi, doposlání, obnova výběru, připomínka |
 | `src/Sheet.js` | Sloupce listu *Pronájmy*, čtení rezervací a ceníku |
 | `src/Slack.js` | `chat.postMessage`, `chat.update`, ephemeral odpověď |
-| `src/WebApp.js` | `doPost` pro tlačítko |
+| `src/WebApp.js` | `doPost` pro tlačítka |
 | `src/Config.js` | Vlastnosti skriptu |
 | `legacy/Kod.gs` | Opravená verze starého skriptu, jen pro případ, že by stará tabulka zůstala. Nenahrává se. |
 
@@ -83,7 +84,7 @@ tabulky *Rezervace (odpovědi)*. Triggery běží pod vlastníkem; když účet 
    → Request URL*. Po každé změně kódu je potřeba nasazení aktualizovat (*Spravovat
    nasazení → upravit → Nová verze*), adresa zůstane stejná.
 7. **Test.** Odešli formulář s volbou *Bez rezervace* a vyplněným skutečným termínem,
-   zkontroluj zprávu a klikni na *Faktura vystavena* (z účtu v `SLACK_INVOICER_IDS`
+   zkontroluj zprávu a klikni na *Faktura vystavena* i *Faktura odeslána* (z účtu v `SLACK_INVOICER_IDS`
    i z jiného). Testovací řádek pak smaž z listu a zprávu ze Slacku.
 8. **Přechod.** Pošli správci odkaz na nový formulář. Starý formulář přepni na
    *Nepřijímat odpovědi* a ve starém skriptu „Nový pronájem“ smaž oba triggery.

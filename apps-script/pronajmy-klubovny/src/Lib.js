@@ -7,6 +7,21 @@ var LIST_PRONAJMY = 'Pronájmy';
 var LIST_CENIK = 'Ceník';
 var BEZ_REZERVACE = 'Bez rezervace';
 var SLACK_AKCE_FAKTURA = 'pronajmy_faktura_vystavena';
+var SLACK_AKCE_ODESLANA = 'pronajmy_faktura_odeslana';
+
+/**
+ * Tlačítka ve zprávě, která zapisují do tabulky. Jsou na sobě nezávislá.
+ * sloupecKdo je nepovinný: u odeslání se zapisuje jen datum.
+ */
+var FAKTURA_AKCE = {};
+FAKTURA_AKCE[SLACK_AKCE_FAKTURA] = {
+  tlacitko: 'Faktura vystavena', stav: 'vystavená',
+  sloupecKdo: 'Faktura vystavil', sloupecDne: 'Faktura vystavena dne'
+};
+FAKTURA_AKCE[SLACK_AKCE_ODESLANA] = {
+  tlacitko: 'Faktura odeslána', stav: 'odeslaná',
+  sloupecKdo: '', sloupecDne: 'Faktura odeslána dne'
+};
 
 /** Výběr rezervací ve formuláři: odjezd za posledních 60 dní až příštích 7 dní. */
 var OKNO_DNI_ZPET = 60;
@@ -32,7 +47,7 @@ var SPRAVNI_SLOUPCE = [
   'Request #', 'Akce', 'Kontaktní osoba', 'E-mail nájemce', 'Fakturační údaje',
   'Příjezd', 'Odjezd', 'Spotřeba VT1 (kWh)', 'Spotřeba NT2 (kWh)',
   'Sazba VT1', 'Sazba NT2', 'Sazba osobonoc', 'Cena (Kč)', 'Upozornění',
-  'Slack ts', 'Chyba', 'Faktura vystavil', 'Faktura vystavena dne'
+  'Slack ts', 'Chyba', 'Faktura vystavil', 'Faktura vystavena dne', 'Faktura odeslána dne'
 ];
 
 /** Sloupce rezervační tabulky (Rezervace (odpovědi)). Hledá se přesná shoda, pak začátek. */
@@ -395,7 +410,7 @@ function slackEscape(s) {
 
 /**
  * Zpráva do Slacku: akce, termín, částka, rozpis, upozornění, odkaz na řádek
- * a tlačítko. Adresa, IČO a kontakty do Slacku nejdou, zůstávají v tabulce.
+ * a tlačítka. Adresa, IČO a kontakty do Slacku nejdou, zůstávají v tabulce.
  */
 function buildSlackMessage(rec, rowUrl, mention) {
   var akce = slackEscape(rec.akce || 'neznámá akce') + (rec.requestId ? ' (#' + slackEscape(rec.requestId) + ')' : '');
@@ -423,8 +438,10 @@ function buildSlackMessage(rec, rowUrl, mention) {
   blocks.push({ type: 'actions', elements: [
     { type: 'button', text: { type: 'plain_text', text: 'Otevřít řádek v tabulce' }, url: rowUrl,
       action_id: 'pronajmy_odkaz' },
-    { type: 'button', style: 'primary', text: { type: 'plain_text', text: 'Faktura vystavena' },
-      action_id: SLACK_AKCE_FAKTURA, value: rec.requestId || 'bez-rezervace' }
+    { type: 'button', style: 'primary', text: { type: 'plain_text', text: FAKTURA_AKCE[SLACK_AKCE_FAKTURA].tlacitko },
+      action_id: SLACK_AKCE_FAKTURA, value: rec.requestId || 'bez-rezervace' },
+    { type: 'button', text: { type: 'plain_text', text: FAKTURA_AKCE[SLACK_AKCE_ODESLANA].tlacitko },
+      action_id: SLACK_AKCE_ODESLANA, value: rec.requestId || 'bez-rezervace' }
   ] });
   return {
     text: 'Pronájem klubovny k fakturaci: ' + (rec.akce || 'neznámá akce') + ', ' + termin + ', ' + castka,
@@ -432,15 +449,15 @@ function buildSlackMessage(rec, rowUrl, mention) {
   };
 }
 
-/** Bloky po vystavení faktury: tlačítko Faktura vystavena zmizí, přibude kdo a kdy. */
-function markInvoicedBlocks(blocks, kdo, dne) {
+/** Bloky po kliknutí: použité tlačítko zmizí, přibude kdo a kdy. Ostatní zůstanou. */
+function markInvoicedBlocks(blocks, actionId, kdo, dne) {
   var out = (blocks || []).map(function (b) {
     if (b.type !== 'actions') return b;
-    var elements = (b.elements || []).filter(function (el) { return el.action_id !== SLACK_AKCE_FAKTURA; });
+    var elements = (b.elements || []).filter(function (el) { return el.action_id !== actionId; });
     return elements.length ? { type: 'actions', elements: elements } : null;
   }).filter(Boolean);
   out.push({ type: 'context', elements: [{ type: 'mrkdwn',
-    text: '✅ Faktura vystavena: ' + slackEscape(kdo) + ', ' + dne }] });
+    text: '✅ ' + FAKTURA_AKCE[actionId].tlacitko + ': ' + slackEscape(kdo) + ', ' + dne }] });
   return out;
 }
 
@@ -469,10 +486,11 @@ function parseSlackInteraction(payload, opts) {
     // Tlačítko s odkazem Slack také ohlásí, stačí potvrdit příjem.
     return { ok: false, ignore: true, reason: 'Odkaz' };
   }
-  if (!action || action.action_id !== SLACK_AKCE_FAKTURA) return fail('Neznámá akce.');
+  if (!action || !Object.prototype.hasOwnProperty.call(FAKTURA_AKCE, action.action_id)) return fail('Neznámá akce.');
   var user = payload.user || {};
   var message = payload.message || {};
   var base = {
+    actionId: action.action_id,
     userId: user.id || '',
     userName: user.name || user.username || user.id || '',
     messageTs: message.ts || (payload.container || {}).message_ts || '',
@@ -483,7 +501,7 @@ function parseSlackInteraction(payload, opts) {
   if (!base.messageTs) return fail('Chybí zpráva, ke které tlačítko patří.');
   if ((opts.invoicerIds || []).indexOf(base.userId) === -1) {
     base.ok = false;
-    base.reason = 'Vystavení faktury může potvrdit jen hospodář nebo pověřená osoba.';
+    base.reason = 'Vystavení a odeslání faktury může potvrdit jen hospodář nebo pověřená osoba.';
     return base;
   }
   base.ok = true;
@@ -513,6 +531,7 @@ function buildReminder(items, chyby, dni) {
 if (typeof module !== 'undefined') {
   module.exports = {
     LIST_PRONAJMY: LIST_PRONAJMY, BEZ_REZERVACE: BEZ_REZERVACE, SLACK_AKCE_FAKTURA: SLACK_AKCE_FAKTURA,
+    SLACK_AKCE_ODESLANA: SLACK_AKCE_ODESLANA,
     OTAZKY: OTAZKY, SPRAVNI_SLOUPCE: SPRAVNI_SLOUPCE,
     findColumn: findColumn, parseNumber: parseNumber, formatCzk: formatCzk, toDate: toDate,
     formatTerm: formatTerm, isApproved: isApproved, parseReservations: parseReservations,

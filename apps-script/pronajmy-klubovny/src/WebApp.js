@@ -1,5 +1,6 @@
 /**
- * Webová aplikace pro Slack Interactivity: tlačítko Faktura vystavena.
+ * Webová aplikace pro Slack Interactivity: tlačítka Faktura vystavena
+ * a Faktura odeslána.
  *
  * Nasazení: Nasadit → Nové nasazení → Webová aplikace, spouštět jako „Já“,
  * přístup „Kdokoli“. URL /exec patří do Slack aplikace „Pronájmy klubovny“
@@ -8,7 +9,7 @@
  * Bezpečnost: doPost nevidí HTTP hlavičky, takže nejde ověřit podpis Slacku.
  * Kontroluje se verification token aplikace, workspace, kanál a Slack ID
  * toho, kdo klikl (SLACK_INVOICER_IDS). Zápis jde jen do sloupců
- * Faktura vystavil a Faktura vystavena dne řádku, ke kterému zpráva patří.
+ * Faktura vystavil, Faktura vystavena dne a Faktura odeslána dne řádku, ke kterému zpráva patří.
  */
 function doPost(e) {
   var ok = ContentService.createTextOutput('');
@@ -37,6 +38,7 @@ function doPost(e) {
     return ok;
   }
 
+  var akce = FAKTURA_AKCE[act.actionId];
   try {
     var sheet = getPronajmySheet();
     var cols = ensureColumns(sheet);
@@ -49,24 +51,25 @@ function doPost(e) {
         slackEphemeral(act.responseUrl, 'Záznam k této zprávě jsem v tabulce nenašel.');
         return ok;
       }
-      var uz = sheet.getRange(row, cols['Faktura vystavena dne']).getValue();
+      var bunkaDne = sheet.getRange(row, cols[akce.sloupecDne]);
+      var uz = bunkaDne.getValue();
       if (uz) {
-        var uzKdo = sheet.getRange(row, cols['Faktura vystavil']).getValue();
+        var uzKdo = akce.sloupecKdo ? (sheet.getRange(row, cols[akce.sloupecKdo]).getValue() || 'neznámo kdo') + ', ' : '';
         var uzDne = toDate(uz);
-        slackEphemeral(act.responseUrl, 'Faktura už je označená jako vystavená (' +
-          (uzKdo || 'neznámo kdo') + ', ' + (uzDne ? formatCzDate(uzDne) : String(uz)) + ').');
+        slackEphemeral(act.responseUrl, 'Faktura už je označená jako ' + akce.stav + ' (' +
+          uzKdo + (uzDne ? formatCzDate(uzDne) : String(uz)) + ').');
         return ok;
       }
-      sheet.getRange(row, cols['Faktura vystavil']).setValue(kdo);
-      sheet.getRange(row, cols['Faktura vystavena dne']).setValue(new Date());
+      if (akce.sloupecKdo) sheet.getRange(row, cols[akce.sloupecKdo]).setValue(kdo);
+      bunkaDne.setNumberFormat('d. m. yyyy').setValue(new Date());
       SpreadsheetApp.flush();
     } finally {
       lock.releaseLock();
     }
-    slackUpdate(cfg, act.messageTs, 'Pronájem klubovny: faktura vystavena',
-      markInvoicedBlocks(act.blocks, '@' + act.userName, formatCzDate(new Date())));
+    slackUpdate(cfg, act.messageTs, 'Pronájem klubovny: ' + akce.tlacitko.toLowerCase(),
+      markInvoicedBlocks(act.blocks, act.actionId, '@' + act.userName, formatCzDate(new Date())));
   } catch (err) {
-    notifyAdmin(cfg, 'Chyba při zpracování tlačítka Faktura vystavena', err);
+    notifyAdmin(cfg, 'Chyba při zpracování tlačítka ' + akce.tlacitko, err);
     slackEphemeral(act.responseUrl, '⚠️ Nepodařilo se to zapsat, správce dostal upozornění.');
   }
   return ok;
