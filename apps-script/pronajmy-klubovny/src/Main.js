@@ -1,6 +1,6 @@
 /**
  * Pronájmy klubovny: formulář správce → výpočet ceny → zpráva do Slacku
- * s tlačítkem Faktura vystavena. Skript je vázaný na tabulku „Pronájmy klubovny“.
+ * s tlačítky Faktura vystavena a Faktura odeslána. Skript je vázaný na tabulku „Pronájmy klubovny“.
  * Postup nasazení je v README.md této složky.
  */
 
@@ -95,7 +95,7 @@ function ensureCenik_(ss) {
 
 function formatSheet_(sheet, cols) {
   var rows = sheet.getMaxRows() - 1;
-  ['Příjezd', 'Odjezd', 'Faktura vystavena dne'].forEach(function (name) {
+  ['Příjezd', 'Odjezd', 'Faktura vystavena dne', 'Faktura odeslána dne'].forEach(function (name) {
     sheet.getRange(2, cols[name], rows, 1).setNumberFormat('d. m. yyyy');
   });
   sheet.getRange(2, cols['Cena (Kč)'], rows, 1).setNumberFormat('#,##0.00');

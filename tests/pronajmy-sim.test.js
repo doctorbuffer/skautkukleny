@@ -204,14 +204,14 @@ function withSheet(env) {
   sheet.getRange = (...a) => Object.assign(orig(...a), { getSheet: () => sheet, getRow: () => a[0] });
 }
 
-function click(env, ts, userId = 'U1', blocks = null) {
+function click(env, ts, userId = 'U1', blocks = null, actionId = 'pronajmy_faktura_vystavena') {
   const msg = env.calls.slack.find(c => c.method === 'chat.postMessage' && c.ts === ts);
   return env.ctx.doPost({ parameter: { payload: JSON.stringify({
     type: 'block_actions', token: 'vt', team: { id: 'T1' }, channel: { id: 'C1' },
     user: { id: userId, name: userId === 'U1' ? 'hospodar' : 'nekdo' },
     message: { ts, blocks: blocks || (msg ? msg.body.blocks : []) },
     response_url: 'https://hooks.slack.com/actions/x',
-    actions: [{ action_id: 'pronajmy_faktura_vystavena', value: '123' }]
+    actions: [{ action_id: actionId, value: '123' }]
   }) } });
 }
 
@@ -290,6 +290,45 @@ test('celý tok: formulář → Slack → Faktura vystavena', () => {
   click(env, '1765.1001');
   assert.match(env.calls.ephemeral.pop(), /už je označená jako vystavená \(Slack: hospodar \(U1\)/);
   assert.equal(env.calls.slack.filter(c => c.method === 'chat.update').length, 1);
+});
+
+test('Faktura odeslána: zapíše jen datum odeslání a druhé tlačítko nechá', () => {
+  const ODESLANA = 'pronajmy_faktura_odeslana';
+  const env = setupEnv();
+  const row = submit(env, { ...ANSWERS, Rezervace: rezervaceChoices(env)[0] });
+  const r = pronajmy(env).data[row - 1];
+  const updates = () => env.calls.slack.filter(c => c.method === 'chat.update');
+
+  click(env, '1765.1001', 'U9', null, ODESLANA);
+  assert.equal(r[col(env, 'Faktura odeslána dne')] ?? '', '', 'bez oprávnění se nezapíše');
+  assert.match(env.calls.ephemeral.pop(), /tvoje Slack ID: U9/);
+
+  click(env, '1765.1001', 'U1', null, ODESLANA);
+  assert.equal(Object.prototype.toString.call(r[col(env, 'Faktura odeslána dne')]), '[object Date]');
+  assert.equal(r[col(env, 'Faktura vystavil')] ?? '', '');
+  assert.equal(r[col(env, 'Faktura vystavena dne')] ?? '', '');
+  const po = updates()[0].body.blocks;
+  assert.ok(!JSON.stringify(po).includes(ODESLANA), 'použité tlačítko zmizí');
+  assert.ok(JSON.stringify(po).includes('pronajmy_faktura_vystavena'), 'druhé zůstane');
+  assert.match(JSON.stringify(po), /✅ Faktura odeslána: @hospodar/);
+
+  click(env, '1765.1001', 'U1', po);
+  const konec = JSON.stringify(updates()[1].body.blocks);
+  assert.match(konec, /✅ Faktura odeslána: @hospodar.*✅ Faktura vystavena: @hospodar/);
+  assert.ok(konec.includes('pronajmy_odkaz'), 'odkaz na řádek zůstane');
+
+  click(env, '1765.1001', 'U1', null, ODESLANA);
+  assert.match(env.calls.ephemeral.pop(), /už je označená jako odeslaná \(\d/);
+  assert.equal(updates().length, 2);
+});
+
+test('setup doplní sloupec Faktura odeslána dne na konec staršího listu', () => {
+  const env = setupEnv();
+  const headers = pronajmy(env).data[0];
+  assert.equal(headers.pop(), 'Faktura odeslána dne');
+  const puvodni = headers.slice();
+  env.ctx.setup();
+  assert.deepEqual([...pronajmy(env).data[0]], [...puvodni, 'Faktura odeslána dne']);
 });
 
 test('kliknutí bez oprávnění nic nezapíše a řekne Slack ID', () => {
